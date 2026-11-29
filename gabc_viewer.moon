@@ -1,0 +1,325 @@
+-- Full-screen GABC viewer: one paginated SVG slice at a time, rendered by
+-- MuPDF into a blitbuffer owned by gabc_engine. The same touch contract as
+-- score_viewer: left/right turns, top strip closes, long press opens the
+-- size dialog, bottom bar shows/navigates and can be hidden.
+
+Blitbuffer = require "ffi/blitbuffer"
+Device = require "device"
+Font = require "ui/font"
+Geom = require "ui/geometry"
+GestureRange = require "ui/gesturerange"
+IconWidget = require "ui/widget/iconwidget"
+InfoMessage = require "ui/widget/infomessage"
+InputContainer = require "ui/widget/container/inputcontainer"
+RenderText = require "ui/rendertext"
+UIManager = require "ui/uimanager"
+Gabc_engine = require "gabc_engine"
+Settings = require "gabc_settings"
+_ = require "gettext"
+
+Screen = Device.screen
+
+import max, min from math
+
+TOP_STRIP = 60
+ICON_SIZE = 32
+ICON_NAME = "appbar.settings"
+ICON_MARGIN = 14
+ICON_TAP_FACTOR = 1.5
+BAR_HEIGHT = 3
+
+Viewer = with InputContainer\extend
+  name: "gabc_viewer"
+  modal: true
+  covers_fullscreen: true
+
+  .init = =>
+    -- Remember KOReader's rotation; onClose restores it if we changed it.
+    @original_rotation = Screen\getRotationMode!
+    @rotation_restored = false
+    saved_rotation = Settings.get_rotation!
+    if saved_rotation and saved_rotation != @original_rotation
+      Screen\setRotationMode saved_rotation
+    @sync_screen!
+    @page = 0
+    @pages = 0
+    @page_h = 0
+    @error = nil
+    @buffer = nil
+    @note_scale = Settings.get Settings.NOTE_KEY
+    @text_scale = Settings.get Settings.TEXT_KEY
+    @footer_visible = Settings.get_footer_visible!
+    Gabc_engine.set_sizes @note_scale / 100, @text_scale / 100
+    pages, err = Gabc_engine.open @path, @w, @h, @footer_height!
+    if pages
+      @pages = pages
+      @render_current!
+      @on_opened! if @on_opened
+    else
+      @error = err or _("Cannot open this GABC file")
+
+    @refresh_mode = Device\hasKaleidoWfm! and "partial" or "ui"
+    if Device\hasKeys!
+      @key_events =
+        GabcClose: {{Device.input.group.Back}}
+        GabcPrev: {{Device.input.group.PgBack}}
+        GabcNext: {{Device.input.group.PgFwd}}
+
+  -- Viewer geometry follows the screen on open and after a rotation.
+  .sync_screen = =>
+    @open_w = Screen\getWidth!
+    @open_h = Screen\getHeight!
+    @w = @open_w
+    @h = @open_h
+    @dimen = Geom\new x: 0, y: 0, w: @w, h: @h
+    if Device\isTouchDevice!
+      range = Geom\new x: 0, y: 0, w: @w, h: @h
+      @ges_events =
+        Tap: {GestureRange\new ges: "tap", range: range}
+        Swipe: {GestureRange\new ges: "swipe", range: range}
+        Hold: {GestureRange\new ges: "hold", range: range}
+
+  .render_current = =>
+    bb, page_h = Gabc_engine.page @page, @w, @h
+    if bb
+      -- The engine owns this buffer; it frees the previous one on a turn.
+      @buffer = bb
+      @page_h = page_h
+    else
+      @error = page_h or _("Cannot render this page")
+
+  .reopen = =>
+    Gabc_engine.set_sizes @note_scale / 100, @text_scale / 100
+    pages, err = Gabc_engine.open @path, @open_w, @open_h, @footer_height!
+    unless pages
+      @error = err or _("Cannot open this GABC file")
+      UIManager\setDirty @, "full"
+      return false
+    @error = nil
+    @pages = pages
+    @page = min @page, pages - 1
+    @render_current!
+    UIManager\setDirty @, "full"
+    true
+
+  .apply_sizes = => @reopen!
+
+  .rotate_view = =>
+    mode = Settings.next_rotation Screen\getRotationMode!
+    return false unless Settings.save_rotation mode
+    Screen\setRotationMode mode
+    @sync_screen!
+    @reopen!
+    UIManager\setDirty nil, "full"
+    true
+
+  .show_size_dialog = =>
+    viewer = @
+    on_apply = (note, text) ->
+      viewer.note_scale = note
+      viewer.text_scale = text
+      viewer\apply_sizes!
+    rotate_ctx = {on_rotate: -> viewer\rotate_view!}
+    @size_dialog = Settings.show_dialog on_apply, (-> @size_dialog = nil), rotate_ctx
+    true
+
+  .turn = (delta) =>
+    return false if @error or @pages <= 0
+    wanted = @page + delta
+    return false if wanted < 0 or wanted >= @pages
+    @page = wanted
+    @render_current!
+    UIManager\setDirty @, @refresh_mode
+    true
+
+  -- Short tap on the bar: linear position on the page count.
+  .go_to_ratio = (ratio) =>
+    return false if @pages <= 0 or @error
+    ratio = max 0, min 1, ratio
+    page = math.floor ratio * @pages
+    page = min @pages - 1, page
+    return false if page == @page
+    @page = page
+    @render_current!
+    UIManager\setDirty @, @refresh_mode
+    true
+
+  .footer_height = =>
+    size = max Screen\scaleBySize(ICON_SIZE), Font\getFace("smallinfofont").size
+    size + ICON_MARGIN
+
+  .get_settings_icon = =>
+    unless @settings_icon
+      @settings_icon = IconWidget\new
+        icon: ICON_NAME
+        width: Screen\scaleBySize ICON_SIZE
+        height: Screen\scaleBySize ICON_SIZE
+    @settings_icon
+
+  .icon_dimen = =>
+    size = Screen\scaleBySize ICON_SIZE
+    Geom\new
+      x: @w - size - ICON_MARGIN
+      y: @h - size - ICON_MARGIN
+      w: size
+      h: size
+
+  .indicator_text = => "#{@page + 1} / #{@pages}"
+
+  .bar_dimen = (x=0, y=0) =>
+    face = Font\getFace "smallinfofont"
+    width = math.floor (RenderText\sizeUtf8Text 0, @w, face,
+      @indicator_text!, true).x
+    icon = @icon_dimen!
+    left = math.floor x + width + 2 * ICON_MARGIN + 5
+    right = math.floor x + icon.x - ICON_MARGIN
+    bar_w = right - left
+    return nil if bar_w < 8
+    bar_h = max 2, Screen\scaleBySize(BAR_HEIGHT)
+    Geom\new {
+      x: left
+      y: math.floor(y + icon.y + icon.h / 2 - bar_h / 2)
+      w: bar_w
+      h: bar_h
+    }
+
+  .draw_indicator = (target, x, y) =>
+    face = Font\getFace "smallinfofont"
+    text = @indicator_text!
+    width = math.floor (RenderText\sizeUtf8Text 0, @w, face, text, true).x
+    left = x + ICON_MARGIN
+    top = y + @h - face.size - ICON_MARGIN
+    target\paintRect left - 5, top - 3, width + 10, face.size + 8, Blitbuffer.COLOR_WHITE
+    RenderText\renderUtf8Text target, left, top + face.size, face, text,
+      true, false, Blitbuffer.COLOR_BLACK
+    icon = @get_settings_icon!
+    dimen = @icon_dimen!
+    icon\paintTo target, x + dimen.x, y + dimen.y
+    rect = @bar_dimen x, y
+    return unless rect
+    fraction = 0
+    if @pages > 0
+      fraction = (@page + 1) / @pages
+    @draw_progress target, rect, (max 0, min 1, fraction)
+
+  .draw_progress = (target, rect, fraction) =>
+    target\paintRect rect.x, rect.y, rect.w, rect.h, Blitbuffer.COLOR_BLACK
+    target\paintRect rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2,
+      Blitbuffer.COLOR_WHITE
+    fill_w = math.floor((rect.w - 2) * fraction)
+    if fill_w > 0
+      target\paintRect rect.x + 1, rect.y + 1, fill_w, rect.h - 2,
+        Blitbuffer.COLOR_DARK_GRAY
+
+  .in_icon_zone = (px, py) =>
+    dimen = @icon_dimen!
+    half = dimen.w * ICON_TAP_FACTOR / 2
+    cx = dimen.x + dimen.w / 2
+    cy = dimen.y + dimen.h / 2
+    math.abs(px - cx) <= half and math.abs(py - cy) <= half
+
+  .in_footer_zone = (px, py) =>
+    py >= @h - @footer_height!
+
+  .toggle_footer = =>
+    @footer_visible = Settings.save_footer_visible((not @footer_visible))
+    band = Geom\new x: 0, y: @h - @footer_height!, w: @w, h: @footer_height!
+    UIManager\setDirty @, "ui", band
+    true
+
+  .draw_error = (target, x, y) =>
+    text = tostring(@error)\sub(1, 120)
+    face = Font\getFace "smallinfofont"
+    target\paintRect x + 10, y + 40, @w - 20, 90, Blitbuffer.COLOR_WHITE
+    RenderText\renderUtf8Text target, x + 20, y + 90, face, text,
+      true, false, Blitbuffer.COLOR_BLACK
+
+  .paintTo = (target, x=0, y=0) =>
+    if @error
+      @draw_error target, x, y
+      return
+    return unless @buffer
+    visible_h = min @h, max(0, @page_h)
+    if visible_h > 0
+      target\blitFrom @buffer, x, y, 0, 0, @w, visible_h
+    if visible_h < @h
+      target\paintRect x, y + visible_h, @w, @h - visible_h, Blitbuffer.COLOR_WHITE
+    @draw_indicator target, x, y if @pages > 0 and @footer_visible
+
+  .onShow = =>
+    UIManager\setDirty @, "full"
+    true
+
+  -- No subprocess here: suspend just keeps the last page on screen.
+  .onSuspend = => true
+  .onResume = => true
+  .onExit = => Gabc_engine.close!
+
+  .restore_rotation = =>
+    return false unless @original_rotation
+    return false if @rotation_restored
+    return false if Screen\getRotationMode! == @original_rotation
+    @rotation_restored = true
+    Screen\setRotationMode @original_rotation
+    UIManager\setDirty nil, "full"
+
+  .onClose = =>
+    @restore_rotation!
+    UIManager\close @
+    true
+
+  .onCloseWidget = =>
+    @restore_rotation!
+    @ges_events = {}
+    if @size_dialog
+      UIManager\close @size_dialog
+      @size_dialog = nil
+    @buffer = nil
+    if @settings_icon
+      @settings_icon\free!
+      @settings_icon = nil
+    Gabc_engine.close!
+    UIManager\setDirty nil, "full"
+    collectgarbage!
+    true
+
+  .onTap = (_, g) =>
+    return @reopen! if @error
+    pos = g.pos
+    px = pos.x or pos[1]
+    py = pos.y or pos[2]
+    if @footer_visible and @pages > 0 and @in_icon_zone px, py
+      @show_size_dialog!
+      return true
+    return @onClose! if py < TOP_STRIP
+    if @in_footer_zone px, py
+      return @toggle_footer! unless @footer_visible
+      rect = @bar_dimen!
+      ratio = 0
+      if rect and rect.w > 0
+        ratio = (px - rect.x) / rect.w
+      @go_to_ratio(max 0, min 1, ratio)
+      return true
+    return @turn(-1) if px < @w / 2
+    @turn 1
+
+  .onSwipe = (_, g) =>
+    switch g.direction
+      when "west" then @turn 1
+      when "east" then @turn(-1)
+    true
+
+  .onHold = (_, g) =>
+    if g and g.pos
+      pos = g.pos
+      px = pos.x or pos[1]
+      py = pos.y or pos[2]
+      return @toggle_footer! if @footer_visible and @in_footer_zone px, py
+    @show_size_dialog!
+    true
+
+  .onGabcClose = => @onClose!
+  .onGabcPrev = => @turn(-1)
+  .onGabcNext = => @turn 1
+
+return Viewer
