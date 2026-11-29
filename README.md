@@ -7,6 +7,39 @@ affiche ce SVG avec `require("ffi/mupdf").openDocumentFromText(svg, "svg")`.
 Le rendu final n'est donc pas un dessin Lua mais un document MuPDF, comme pour
 un PDF ou un EPUB.
 
+## Utilisation
+
+Dans KOReader : **Outils → Plus d'outils → GABC viewer**, ou un tap sur un
+fichier `.gabc` dans le gestionnaire de fichiers ou l'historique. Le plugin se
+déclare fournisseur auxiliaire de `.gabc` ; l'association « Ouvrir avec… →
+Toujours » route ces fichiers vers lui, exactement comme pour score.koplugin.
+Les fichiers ouverts avec succès entrent dans l'historique de KOReader et s'y
+rouvrent dans le visualiseur.
+
+Tap à droite / swipe à gauche : page suivante ; tap à gauche / swipe à droite :
+page précédente ; bande du haut ou touche Back : fermeture ; appui long ailleurs
+: dialogue de réglages. Les systèmes ne se recouvrent pas et il n'y a pas de
+tailles par partie.
+
+Le bas de l'écran affiche « page / pages », une barre de progression et
+l'icône de réglages. Un appui court sur la bande navigue au prorata de la
+position visée ; un appui long la masque (réglage mémorisé dans
+`gabc_footer_visible`) et un appui court la réaffiche. L'icône ouvre le
+dialogue « Note and text size » : tailles des notes et du texte en pourcents,
+**Reset**, **Rotate 90°**, **Close** et **Apply**. Les valeurs sont mémorisées
+dans `gabc_note_scale` et `gabc_text_scale` ; **Apply** rouvre le chant à la
+nouvelle échelle. La rotation est mémorisée dans `gabc_rotation` et KOReader
+retrouve son mode d'origine à la fermeture.
+
+Le moteur d'exsurge est encore en cours de portage : tant qu'il n'est pas disponible,
+`exsurge/init.moon` est un shim qui ne sait afficher que les fichiers du corpus
+de test (`test/corpus/<nom>.gabc` → `test/reference/<nom>.svg`) et refuse les
+autres avec « moteur non porté ». Le visualiseur ne parle qu'à
+`gabc_engine.moon`, où ce shim sera remplacé.
+
+Tests : `sh test/run.sh` (pagination), puis `test/smoke_emulateur.sh` (Xvfb,
+jamais l'affichage de l'utilisateur).
+
 ## Licence
 
 MIT, voir [`LICENSE`](LICENSE) : copyright exsurge conservé intégralement, avec

@@ -136,7 +136,9 @@ Viewer = with InputContainer\extend
   .go_to_ratio = (ratio) =>
     return false if @pages <= 0 or @error
     ratio = max 0, min 1, ratio
-    page = math.floor ratio * @pages
+    -- Arrondi au plus proche : un tap à 75 % tombe sur la page visée même
+    -- si le point touché est décalé de quelques pixels sur la barre.
+    page = math.floor ratio * @pages + 0.5
     page = min @pages - 1, page
     return false if page == @page
     @page = page

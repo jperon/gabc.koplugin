@@ -192,7 +192,7 @@ do
       return false
     end
     ratio = max(0, min(1, ratio))
-    local page = math.floor(ratio * self.pages)
+    local page = math.floor(ratio * self.pages + 0.5)
     page = min(self.pages - 1, page)
     if page == self.page then
       return false

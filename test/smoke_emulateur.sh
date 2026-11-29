@@ -1,0 +1,642 @@
+#!/bin/sh
+# Test de fumée DANS L'ÉMULATEUR KOReader (Xvfb, jamais l'affichage de l'utilisateur).
+#
+# Usage : test/smoke_emulateur.sh [étape ...]
+#   étape : "click X Y"  clic gauche (coordonnées écran 800x1100, +34 px en y réel)
+#           "wait S"     attend S secondes
+#           "shot NOM"   capture -> $OUT/NOM.png
+#           "rotate"     bouton Rotate 90° du dialogue, rotation et re-rendu vérifiés
+#           "sizes"      sélecteurs à 60/60 + bouton Apply, puis retour à 100/100
+#           "dialog"     ouvre le dialogue, capture, le referme
+#           "footer"     barre (clic à 75 %), appui long (masquer), clic (réafficher)
+#           "close"      ferme le visualiseur et vérifie la rotation restaurée
+#           "history"    touche la première entrée de l'historique et vérifie la réouverture
+#
+# Le fichier ouvert est un .gabc du corpus, absolutisé via GABC_SMOKE_OPEN. Le
+# visualiseur s'ouvre comme le ferait un tap dans le gestionnaire de fichiers
+# (le plugin test appelle fm:openFile, seules les associations de DocumentRegistry
+# sont utilisées). Le script teste LE WORKTREE COURANT : il crée temporairement
+# le lien plugins/gabc.koplugin de l'émulateur vers lui, puis le restaure toujours.
+# Il ne touche jamais au plugin score installé dans l'émulateur.
+#
+# Code de sortie : 0 = aucune erreur Lua, 1 = étape échouée, 2 = émulateur ou
+# fichier introuvable / ouverture ou historique manquants.
+# Variables : KOROOT, OUT, DISPLAY_NUM (98), SMOKE_W / SMOKE_H (800x1100).
+set -u
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+KOROOT=${KOROOT:-/home/jacques/programmes/liseuse/koreader}
+OUT=${OUT:-$HERE/tmp/viewer-smoke-$$}
+D=${DISPLAY_NUM:-98}
+CTRL="$HERE/tmp/viewer-smoke-ctrl-$$"
+mkdir -p "$HERE/tmp" "$OUT" "$CTRL"
+
+EMU="$KOROOT/koreader-emulator-x86_64-unknown-linux-gnu-debug/koreader"
+LINK="$EMU/plugins/gabc.koplugin"
+TESTPLUG="$EMU/plugins/zzgabctest.koplugin"
+LOG="$OUT/emulateur.log"
+LOCK="$HERE/tmp/viewer-smoke.lock"
+HIST="$EMU/history.lua"
+SETTINGS="$EMU/settings.reader.lua"
+SAMPLE="$HERE/test/corpus/fixture-ad-te-domine-verse-1.gabc"
+
+exec 9>"$LOCK"
+flock 9
+
+if [ ! -x "$EMU/luajit" ]; then
+  echo "ÉCHEC : émulateur introuvable ($EMU)" >&2
+  exit 2
+fi
+if [ ! -f "$SAMPLE" ]; then
+  echo "ÉCHEC : GABC de test introuvable ($SAMPLE)" >&2
+  exit 2
+fi
+if [ -e "$LINK" ] && [ ! -L "$LINK" ]; then
+  echo "ÉCHEC : $LINK est un répertoire réel, refus de l'écraser" >&2
+  exit 2
+fi
+
+HAD_LINK=0
+ORIG=""
+if [ -L "$LINK" ]; then
+  HAD_LINK=1
+  ORIG=$(readlink "$LINK")
+fi
+restore() {
+  [ -n "${EPID:-}" ] && kill -- "-$EPID" 2>/dev/null
+  if [ -f "$CTRL/settings.backup" ]; then
+    cp "$CTRL/settings.backup" "$SETTINGS"
+  fi
+  if [ "$HAD_LINK" -eq 1 ]; then
+    ln -sfn "$ORIG" "$LINK"
+  else
+    rm -f "$LINK"
+  fi
+  rm -rf "$TESTPLUG" "$CTRL"
+  [ -n "${XPID:-}" ] && kill "$XPID" 2>/dev/null
+}
+trap restore EXIT INT TERM
+ln -sfn "$HERE" "$LINK"
+
+# Plugin DE TEST UNIQUEMENT : ouvre le GABC comme le gestionnaire de fichiers,
+# et exécute les actions demandées dans $CTRL. Il disparaît avec le trap.
+mkdir -p "$TESTPLUG"
+cat > "$TESTPLUG/_meta.lua" <<'META'
+return {
+  name = "zzgabctest",
+  fullname = "GABC smoke test",
+  description = "Opens a corpus GABC and drives the viewer (tests only)",
+}
+META
+cat > "$TESTPLUG/main.lua" <<'PLUG'
+local Device = require("device")
+local FileManager = require("apps/filemanager/filemanager")
+local UIManager = require("ui/uimanager")
+local WidgetContainer = require("ui/widget/container/widgetcontainer")
+local Settings = require("gabc_settings")
+local Test = WidgetContainer:extend{ name = "zzgabctest" }
+local ctrl = os.getenv("GABC_SMOKE_CTRL")
+local open_path = os.getenv("GABC_SMOKE_OPEN")
+local Screen = Device.screen
+
+local function find_viewer()
+  for _, entry in ipairs(UIManager._window_stack) do
+    local widget = entry.widget
+    if widget and widget.name == "gabc_viewer" then return widget end
+  end
+end
+
+local function write_file(name, text)
+  local f = io.open(ctrl .. "/" .. name, "w")
+  if f then f:write(text) f:close() end
+end
+
+local function viewer_state(viewer)
+  local bb = viewer.buffer
+  return string.format("%d %d %d %d %d %d %d %d %d",
+    viewer.w or -1, viewer.h or -1, viewer.open_w or -1, viewer.open_h or -1,
+    bb and bb.w or -1, bb and bb.h or -1, viewer.page or -1,
+    viewer.pages or -1, Screen:getRotationMode())
+end
+
+local ffi = require("ffi")
+local C = ffi.C
+require("ffi/linux_input_h")
+
+-- Coordonnées logiques vues du visualiseur pour un point de la fenêtre Xvfb
+-- (décalée de 34 px en y), après les hooks d'entrée et la rotation des gestes.
+local function logical_from_root(rx, ry)
+  local ex = { type = C.EV_ABS, code = C.ABS_MT_POSITION_X, value = rx }
+  local ey = { type = C.EV_ABS, code = C.ABS_MT_POSITION_Y, value = ry - 34 }
+  Device.input:eventAdjustHook(ex)
+  Device.input:eventAdjustHook(ey)
+  local ges = { ges = "tap", pos = { x = ex.value, y = ey.value } }
+  Device.input.gesture_detector:adjustGesCoordinate(ges)
+  return ges.pos.x, ges.pos.y
+end
+
+local function tap_point_where(accept)
+  for ry = 20, 1100, 10 do
+    for rx = 20, 1100, 10 do
+      local gx, gy = logical_from_root(rx, ry)
+      if accept(gx, gy) then return rx, ry end
+    end
+  end
+end
+
+local function band_point(viewer)
+  local top = viewer.h - viewer:footer_height()
+  return tap_point_where(function(gx, gy)
+    return gx >= 10 and gx <= viewer.w - 10 and gy >= top + 5 and gy <= viewer.h - 5
+      and not viewer:in_icon_zone(gx, gy)
+  end)
+end
+
+local function bar_point(viewer, ratio)
+  local rect = viewer:bar_dimen()
+  if not rect then return end
+  local tx = rect.x + ratio * rect.w
+  local ty = rect.y + rect.h / 2
+  return tap_point_where(function(gx, gy)
+    return math.abs(gx - tx) <= 4 and math.abs(gy - ty) <= 4
+      and not viewer:in_icon_zone(gx, gy)
+  end)
+end
+
+local function modal_count()
+  local n = 0
+  for _, entry in ipairs(UIManager._window_stack) do
+    local w = entry.widget
+    if w and w.modal and w.name ~= "gabc_viewer" then n = n + 1 end
+  end
+  return n
+end
+
+local function write_footer_state(viewer, path)
+  local bx, by = band_point(viewer)
+  local nx, ny = bar_point(viewer, 0.75)
+  local rect = viewer:bar_dimen()
+  local expected = math.floor(0.75 * (viewer.pages or 0) + 0.5)
+  if expected > (viewer.pages or 1) - 1 then expected = (viewer.pages or 1) - 1 end
+  if expected < 0 then expected = 0 end
+  local f = io.open(path, "w")
+  if f then
+    f:write(string.format(
+      "%s %s %s %s %s %s %s %s %s %s %s %s %s\n",
+      tostring(viewer.footer_visible),
+      tostring(G_reader_settings:readSetting(Settings.FOOTER_KEY)),
+      tostring(viewer.page), tostring(bx or -1), tostring(by or -1),
+      tostring(rect and rect.x or -1), tostring(rect and rect.w or -1),
+      tostring(rect and rect.y or -1), tostring(nx or -1), tostring(ny or -1),
+      tostring(expected), tostring(viewer.pages or -1), tostring(modal_count())))
+    f:close()
+  end
+end
+
+local function rotate_via_dialog(viewer)
+  local before = viewer_state(viewer)
+  viewer:show_size_dialog()
+  local dlg = viewer.size_dialog
+  local clicked = false
+  local buttons = dlg and dlg.button_table and dlg.button_table.buttons
+  if buttons then
+    for _, row in ipairs(buttons) do
+      for _, cell in ipairs(row) do
+        if type(cell.text) == "string" and cell.text:find("Rotate", 1, true)
+          and cell.callback then
+          cell.callback()
+          clicked = true
+          break
+        end
+      end
+    end
+  end
+  write_file("rotation_state", before .. "|" .. viewer_state(viewer) .. "|"
+    .. (clicked and "clicked" or "missing") .. "\n")
+  if dlg then dlg:onClose() end
+end
+
+local function set_picker(dlg, side, value)
+  local picker = side == "left" and dlg.left_widget or dlg.right_widget
+  if not picker then return false end
+  picker.value = value
+  picker:update()
+  picker = side == "left" and dlg.left_widget or dlg.right_widget
+  return picker ~= nil and picker:getValue() == value
+end
+
+local function click_apply(dlg)
+  local buttons = dlg and dlg.button_table and dlg.button_table.buttons
+  if buttons then
+    for _, row in ipairs(buttons) do
+      for _, cell in ipairs(row) do
+        if cell.text == "Apply" and cell.callback then
+          cell.callback()
+          return true
+        end
+      end
+    end
+  end
+  return false
+end
+
+local function sizes_via_dialog(viewer)
+  local before_buffer = viewer.buffer
+  local before_pages = viewer.pages or -1
+  viewer:show_size_dialog()
+  local dlg = viewer.size_dialog
+  local left_ok = set_picker(dlg, "left", 60)
+  local right_ok = set_picker(dlg, "right", 60)
+  local clicked = click_apply(dlg)
+  write_file("sizes_state", string.format(
+    "clicked=%s left=%s right=%s saved=%s/%s scales=%s/%s pages=%s/%s reengraved=%s\n",
+    tostring(clicked and left_ok and right_ok),
+    tostring(dlg.left_widget and dlg.left_widget:getValue() or -1),
+    tostring(dlg.right_widget and dlg.right_widget:getValue() or -1),
+    tostring(G_reader_settings:readSetting(Settings.NOTE_KEY)),
+    tostring(G_reader_settings:readSetting(Settings.TEXT_KEY)),
+    tostring(viewer.note_scale), tostring(viewer.text_scale),
+    tostring(before_pages), tostring(viewer.pages),
+    tostring(before_buffer ~= nil and viewer.buffer ~= nil
+      and viewer.buffer ~= before_buffer)))
+  set_picker(dlg, "left", 100)
+  set_picker(dlg, "right", 100)
+  click_apply(dlg)
+  if dlg then dlg:onClose() end
+end
+
+local function write_history_xy(path)
+  local fm = FileManager.instance
+  local menu = fm and fm.history and fm.history.booklist_menu
+  if not menu or not menu.item_dimen or not menu.item_group[1] then return end
+  local header_h = 0
+  if not menu.no_title and menu.title_bar then
+    header_h = menu.title_bar:getHeight()
+  end
+  local top = menu.dimen.y + menu.border_size + header_h
+  local first = menu.item_group[1]
+  if not first.entry then top = top + first:getSize().h end
+  local item_h = menu.item_dimen.h
+  local y = top + math.floor(item_h / 2)
+  local x
+  if menu.display_mode_type == "mosaic" then
+    x = menu.dimen.x + menu.border_size + (menu.item_margin or 0)
+      + math.floor((menu.item_width or menu.item_dimen.w) / 2)
+  else
+    x = menu.dimen.x + menu.border_size + math.floor(menu.inner_dimen.w / 2)
+  end
+  local f = io.open(path, "w")
+  if f then f:write(x, " ", y, "\n") f:close() end
+end
+
+function Test:init()
+  -- "Ouvrir avec… → Toujours" pour .gabc, comme le ferait l'utilisateur.
+  -- Écrit ici (et non au chargement du module) car les plugin inits, score
+  -- compris, s'exécutent ensuite et écrivent le fournisseur du format.
+  local providers = G_reader_settings:readSetting("provider", {})
+  providers.gabc = "gabc"
+  G_reader_settings:saveSetting("provider", providers)
+  self.opened = false
+  self.closed_once = false
+  self.marked = false
+  self.poll = function()
+    -- Provider effectivement retenu pour .gabc (association "Open with").
+    local viewer = find_viewer()
+    if viewer and not self.marked then
+      self.marked = true
+      local p = G_reader_settings:readSetting("provider", {})
+      write_file("provider_state", tostring(p.gabc) .. "\n")
+    end
+    if self.closed_once and viewer and not self.reopened then
+      self.reopened = true
+      write_file("reopened", "yes\n")
+    end
+    for _, name in ipairs({ "rotate", "sizes", "close", "dialog",
+      "dialog_close", "footer_reset", "footer_state", "footer_park", "history" }) do
+      local path = ctrl .. "/" .. name
+      local f = io.open(path, "r")
+      if f then
+        f:close()
+        os.remove(path)
+        if name == "rotate" then
+          if viewer then rotate_via_dialog(viewer) end
+        elseif name == "sizes" then
+          if viewer then sizes_via_dialog(viewer) end
+        elseif name == "close" then
+          local original = viewer and viewer.original_rotation or -1
+          local before = Screen:getRotationMode()
+          if viewer then
+            self.closed_once = true
+            viewer:onClose()
+          end
+          local after = Screen:getRotationMode()
+          local after_count = 0
+          for _, entry in ipairs(UIManager._window_stack) do
+            local w = entry.widget
+            if w and w.name == "gabc_viewer" then after_count = after_count + 1 end
+          end
+          write_file("close_state", string.format("%d %d %d %d\n",
+            original, before, after, after_count))
+        elseif name == "dialog" then
+          if viewer then viewer:show_size_dialog() end
+        elseif name == "dialog_close" then
+          if viewer and viewer.size_dialog then viewer.size_dialog:onClose() end
+        elseif name == "footer_reset" then
+          if viewer then
+            viewer.footer_visible = Settings.save_footer_visible(true)
+            UIManager:setDirty(viewer, "ui")
+          end
+        elseif name == "footer_state" then
+          if viewer then write_footer_state(viewer, ctrl .. "/footer_state_out") end
+        elseif name == "footer_park" then
+          local fp = io.open(ctrl .. "/footer_park_arg", "r")
+          local avoid = fp and tonumber(fp:read("*n")) or -1
+          if fp then fp:close() os.remove(ctrl .. "/footer_park_arg") end
+          if viewer then
+            local target = avoid > 0 and avoid - 1 or (viewer.pages or 1) - 1
+            if target == avoid and target > 0 then target = 0 end
+            local guard = 0
+            while viewer.page > target and guard < 20 do
+              viewer:turn(-1) guard = guard + 1
+            end
+            while viewer.page < target and guard < 20 do
+              viewer:turn(1) guard = guard + 1
+            end
+          end
+        elseif name == "history" then
+          local fm = FileManager.instance
+          if fm then
+            local old = fm.history.booklist_menu
+            if old then old:onClose() end
+            fm.history:onShowHist()
+            write_history_xy(ctrl .. "/history_xy")
+          end
+        end
+      end
+    end
+    local fm = FileManager.instance
+    if open_path and not self.opened and fm and fm["gabc"] then
+      self.opened = true
+      fm:openFile(open_path)
+    end
+    UIManager:scheduleIn(0.2, self.poll)
+  end
+  UIManager:scheduleIn(0.2, self.poll)
+end
+return Test
+PLUG
+
+# L'émulateur garde parfois "start_with = history" (et un score en première
+# entrée) : il ouvrirait score_viewer avant nous. On démarre sur le gestionnaire
+# de fichiers, comme pour un utilisateur qui tap dans un dossier ; réglage
+# restauré par le trap.
+if [ -f "$SETTINGS" ]; then
+  cp "$SETTINGS" "$CTRL/settings.backup"
+  python3 - "$SETTINGS" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+s = re.sub(r'(\["start_with"\]\s*=\s*)"[^"]*"', r'\1"filemanager"', s)
+open(p, "w", encoding="utf-8").write(s)
+PY
+fi
+
+# On NE passe PAS par `make run` : l'étape « Install plugins » ferait rm -rf plugins
+# et écraserait notre lien. On reprend l'environnement du wrapper nix.
+WRAPPER=$(ls -t /nix/store/*-koreader-run-custom-plugins/bin/koreader-run-custom-plugins 2>/dev/null | head -1)
+SDL_LIB=""
+WPATH=""
+if [ -r "$WRAPPER" ]; then
+  SDL_LIB=$(grep -o '/nix/store/[^:]*sdl3-[^:]*-lib/lib' "$WRAPPER" | head -1)
+  WPATH=$(grep '^export PATH=' "$WRAPPER" | head -1 | sed 's/^export PATH=//; s/^"//; s/"$//; s/:\$PATH$//')
+else
+  DRV=$(ls -t /nix/store/*-koreader-run-custom-plugins.drv 2>/dev/null | head -1)
+  if [ -r "$DRV" ]; then
+    VALUES=$(python3 - "$DRV" <<'PY'
+import re, sys
+s = open(sys.argv[1]).read()
+for key in ("PATH", "LD_LIBRARY_PATH"):
+    m = re.search(r"export " + key + r'=\\?"([^"]*)', s)
+    print(m.group(1) if m else "")
+PY
+)
+    WPATH=$(printf '%s\n' "$VALUES" | sed -n '1p' | sed 's/:\$PATH$//')
+    SDL_LIB=$(printf '%s\n' "$VALUES" | sed -n '2p' | sed 's/\${.*//')
+  fi
+fi
+[ -n "$SDL_LIB" ] || SDL_LIB="$(find /nix/store -maxdepth 1 -type d -name '*sdl3-3.2.20-lib' | head -1)/lib"
+
+nice -n 19 ionice -c3 Xvfb ":$D" -screen 0 1100x1500x24 -nolisten tcp >"$OUT/xvfb.log" 2>&1 &
+XPID=$!
+sleep 2
+export DISPLAY=":$D"
+unset WAYLAND_DISPLAY
+
+: > "$OUT/launch.stamp"
+setsid nice -n 19 ionice -c3 prlimit --as=3000000000 env PATH="$WPATH:$PATH" LC_MESSAGES=C SDL_VIDEODRIVER=x11 \
+  EMULATE_READER_W=${SMOKE_W:-800} EMULATE_READER_H=${SMOKE_H:-1100} EMULATE_READER_DPI=160 \
+  LD_LIBRARY_PATH="$SDL_LIB:${LD_LIBRARY_PATH:-}" \
+  GABC_SMOKE_CTRL="$CTRL" GABC_SMOKE_OPEN="$SAMPLE" \
+  sh -c 'cd "$1" && exec ./luajit reader.lua -d "$2"' sh "$EMU" "$HERE/test/corpus" >"$LOG" 2>&1 &
+EPID=$!
+
+i=0
+while [ $i -lt 120 ]; do
+  grep -q "refresh on logical rectangle" "$LOG" 2>/dev/null && break
+  grep -q "luajit:" "$LOG" 2>/dev/null && break
+  sleep 1; i=$((i+1))
+done
+sleep 3
+if ! grep -q "refresh on logical rectangle" "$LOG"; then
+  echo "ÉCHEC : l'émulateur n'a pas démarré (journal : $LOG)" >&2
+  tail -15 "$LOG"; exit 2
+fi
+if grep -q "luajit:" "$LOG"; then
+  echo "ÉCHEC : erreur Lua au démarrage (journal : $LOG)" >&2
+  tail -20 "$LOG"; exit 2
+fi
+
+# L'ouverture doit entrer dans l'historique de KOReader, comme un livre.
+i=0
+while [ $i -lt 30 ]; do
+  [ -f "$HIST" ] && [ "$HIST" -nt "$OUT/launch.stamp" ] \
+    && grep -qF "fixture-ad-te-domine-verse-1.gabc" "$HIST" && break
+  sleep 1; i=$((i+1))
+done
+if ! { [ -f "$HIST" ] && [ "$HIST" -nt "$OUT/launch.stamp" ] \
+       && grep -qF "fixture-ad-te-domine-verse-1.gabc" "$HIST"; }; then
+  echo "ÉCHEC : le GABC n'est pas entré dans l'historique ($HIST)" >&2
+  tail -20 "$LOG"; exit 2
+fi
+if [ ! -s "$CTRL/provider_state" ]; then
+  echo "ÉCHEC : association .gabc non vérifiée" >&2; exit 2
+fi
+if [ "$(cat "$CTRL/provider_state")" != "gabc" ]; then
+  echo "ÉCHEC : fournisseur .gabc = $(cat "$CTRL/provider_state")" >&2; exit 2
+fi
+echo "OK : GABC ouvert, associé à gabc et présent dans l'historique"
+
+for w in $(xdotool search --onlyvisible --name . 2>/dev/null); do xdotool windowmove $w 0 34; done
+sleep 2
+import -window root "$OUT/start.png"
+
+click() {
+  xdotool mousemove "$1" "$2" click 1
+  sleep 2
+  NAV=$(( ${NAV:-0} + 1 ))
+  import -window root "$OUT/nav$NAV.png" 2>/dev/null
+}
+footer_read() {
+  rm -f "$CTRL/footer_state_out"
+  touch "$CTRL/footer_state"
+  i=0
+  while [ ! -s "$CTRL/footer_state_out" ] && [ $i -lt 10 ]; do sleep 1; i=$((i+1)); done
+  cat "$CTRL/footer_state_out" 2>/dev/null
+}
+
+run_step() {
+  set -- $1
+  case "$1" in
+    click) click "$2" "$3" ;;
+    wait)  sleep "$2" ;;
+    shot)  import -window root "$OUT/$2.png" ;;
+    dialog)
+      touch "$CTRL/dialog"; sleep 2
+      import -window root "$OUT/dialog.png"
+      touch "$CTRL/dialog_close"; sleep 1
+      ;;
+    rotate)
+      rm -f "$CTRL/rotation_state"
+      touch "$CTRL/rotate"; sleep 4
+      if [ ! -s "$CTRL/rotation_state" ]; then
+        echo "ÉCHEC : rotation non déclenchée" >&2; exit 1
+      fi
+      STATE=$(cat "$CTRL/rotation_state")
+      BEFORE=${STATE%%|*}; REST=${STATE#*|}
+      AFTER=${REST%%|*}; CLICKED=${REST##*|}
+      if [ "$CLICKED" != "clicked" ]; then
+        echo "ÉCHEC : bouton Rotate introuvable" >&2; exit 1
+      fi
+      set -- $BEFORE
+      BW=$1; BH=$2; BOW=$3; BOH=$4; BBW=$5; BBH=$6; BP=$7; BPG=$8; BROT=$9
+      set -- $AFTER
+      AW=$1; AH=$2; AOW=$3; AOH=$4; ABW=$5; ABH=$6; AP=$7; APG=$8; AROT=$9
+      NEXT=$(( (BROT + 1) % 4 ))
+      if [ "$AW" != "$BOH" ] || [ "$AH" != "$BW" ] || \
+         [ "$AOW" != "$BOH" ] || [ "$AOH" != "$BW" ] || \
+         [ "$ABW" != "$AW" ] || [ "$AROT" != "$NEXT" ] || [ "$APG" -lt 1 ]; then
+        echo "ÉCHEC : rotation non répercutée ($BEFORE -> $AFTER)" >&2; exit 1
+      fi
+      echo "OK : rotation ${BROT} -> ${AROT}, page regravée ${AW}x${ABH} (avant ${BW}x${BBH})"
+      import -window root "$OUT/rotation.png"
+      ;;
+    sizes)
+      rm -f "$CTRL/sizes_state"
+      touch "$CTRL/sizes"; sleep 5
+      if [ ! -s "$CTRL/sizes_state" ]; then
+        echo "ÉCHEC : dialogue de réglages non déclenché" >&2; exit 1
+      fi
+      STATE=$(cat "$CTRL/sizes_state")
+      CLICKED=${STATE#clicked=}; CLICKED=${CLICKED%% *}
+      LEFT=$(echo "$STATE" | sed -n 's/.* left=\([0-9-]*\).*/\1/p')
+      RIGHT=$(echo "$STATE" | sed -n 's/.* right=\([0-9-]*\).*/\1/p')
+      SAVED=$(echo "$STATE" | sed -n 's/.* saved=\([^ ]*\).*/\1/p')
+      SCALES=$(echo "$STATE" | sed -n 's/.* scales=\([^ ]*\).*/\1/p')
+      REENGRAVED=$(echo "$STATE" | sed -n 's/.* reengraved=\([^ ]*\).*/\1/p')
+      if [ "$CLICKED" != "true" ] || [ "$LEFT" != "60" ] || [ "$RIGHT" != "60" ] \
+         || [ "$SAVED" != "60/60" ] || [ "$SCALES" != "60/60" ] \
+         || [ "$REENGRAVED" != "true" ]; then
+        echo "ÉCHEC : Apply ou tailles incorrectes ($STATE)" >&2; exit 1
+      fi
+      echo "OK : 60/60 appliqué via Apply, enregistré et page regravée"
+      import -window root "$OUT/sizes.png"
+      ;;
+    footer)
+      touch "$CTRL/footer_reset"; sleep 1
+      BEFORE=$(footer_read)
+      [ -n "$BEFORE" ] || { echo "ÉCHEC : état du pied illisible" >&2; exit 1; }
+      set -- $BEFORE
+      if [ "$1" != "true" ] || [ "$2" != "true" ]; then
+        echo "ÉCHEC : pied initial masqué ($BEFORE)" >&2; exit 1
+      fi
+      FX=$4; FY=$5; NX=$9; NY=${10}; EXP=${11}; PAGES=${12}
+      case "$FX$FY$NX$NY$EXP$PAGES" in
+        *-*) echo "ÉCHEC : géométrie du pied introuvable ($BEFORE)" >&2; exit 1 ;;
+      esac
+      echo "$EXP" > "$CTRL/footer_park_arg"
+      touch "$CTRL/footer_park"; sleep 2
+      PARKED=$(footer_read); set -- $PARKED; PARKPAGE=$3
+      if [ "$PARKPAGE" = "$EXP" ]; then
+        echo "ÉCHEC : page de départ égale à la cible ($PARKED)" >&2; exit 1
+      fi
+      xdotool mousemove "$NX" "$NY" click 1; sleep 2
+      NAV=$(footer_read); set -- $NAV; NAVPAGE=$3
+      if [ "$NAVPAGE" != "$EXP" ] || [ "$NAVPAGE" = "$PARKPAGE" ]; then
+        echo "ÉCHEC : navigation à 75 % : $PARKPAGE -> $NAVPAGE, attendu $EXP" >&2; exit 1
+      fi
+      echo "OK : clic à 75 % de la barre -> page $PARKPAGE à $NAVPAGE / $PAGES"
+      import -window root "$OUT/footer_nav.png"
+      xdotool mousemove "$FX" "$FY" mousedown 1; sleep 1.5; xdotool mouseup 1; sleep 2
+      HIDDEN=$(footer_read); set -- $HIDDEN
+      if [ "$1" != "false" ] || [ "$2" != "false" ] || [ "$3" != "$NAVPAGE" ] \
+         || [ "${13}" != "0" ]; then
+        echo "ÉCHEC : appui long n'a pas masqué le pied ($HIDDEN)" >&2; exit 1
+      fi
+      echo "OK : appui long dans la bande -> masqué, aucun dialogue"
+      import -window root "$OUT/footer_hidden.png"
+      xdotool mousemove "$FX" "$FY" click 1; sleep 2
+      SHOWN=$(footer_read); set -- $SHOWN
+      if [ "$1" != "true" ] || [ "$2" != "true" ] || [ "$3" != "$NAVPAGE" ] \
+         || [ "${13}" != "0" ]; then
+        echo "ÉCHEC : clic n'a pas réaffiché le pied ($SHOWN)" >&2; exit 1
+      fi
+      echo "OK : clic dans la bande masquée -> visible, page inchangée"
+      import -window root "$OUT/footer_visible.png"
+      ;;
+    close)
+      rm -f "$CTRL/close_state"
+      touch "$CTRL/close"; sleep 2
+      if [ ! -s "$CTRL/close_state" ]; then
+        echo "ÉCHEC : fermeture non confirmée" >&2; exit 1
+      fi
+      set -- $(cat "$CTRL/close_state")
+      if [ "$1" = "-1" ] || [ "$3" != "$1" ] || [ "$4" != "0" ]; then
+        echo "ÉCHEC : rotation d'origine non restaurée ($*)" >&2; exit 1
+      fi
+      echo "OK : visualiseur fermé, rotation $2 -> $3 restaurée ($1)"
+      ;;
+    history)
+      rm -f "$CTRL/history_xy" "$CTRL/reopened"
+      touch "$CTRL/history"; sleep 3
+      import -window root "$OUT/historique.png"
+      if [ ! -s "$CTRL/history_xy" ]; then
+        echo "ÉCHEC : première entrée de l'historique introuvable" >&2; exit 1
+      fi
+      set -- $(cat "$CTRL/history_xy")
+      xdotool mousemove "$1" "$(( $2 + 34 ))" click 1; sleep 4
+      if [ ! -s "$CTRL/reopened" ]; then
+        echo "ÉCHEC : le GABC ne se rouvre pas depuis l'historique" >&2
+        tail -20 "$LOG"; exit 1
+      fi
+      echo "OK : GABC rouvert depuis l'historique"
+      import -window root "$OUT/historique_rouverte.png"
+      ;;
+    *) echo "étape inconnue : $*" >&2 ;;
+  esac
+}
+
+if [ "$#" -eq 0 ]; then
+  set -- "click 650 600" "shot page_suivante" "click 150 600" "shot page_precedente" \
+       "rotate" "shot apres_rotation" "dialog" "sizes" "footer" \
+       "close" "history"
+fi
+for etape in "$@"; do run_step "$etape"; done
+
+sleep 3
+import -window root "$OUT/final.png" 2>/dev/null
+if grep -q "Traceback\|attempt to\|luajit:\|stack traceback" "$LOG"; then
+  echo "ÉCHEC : erreur dans l'émulateur (journal : $LOG)"
+  grep -n -B1 -A8 "luajit:\|attempt to\|stack traceback" "$LOG" | head -40
+  exit 1
+fi
+echo "OK : aucune erreur dans le journal ($LOG ; captures dans $OUT)"
+exit 0
