@@ -302,11 +302,60 @@ do
     UIManager:setDirty(self, "ui", band)
     return true
   end
+  _with_0.error_lines = function(self, text, face, max_w)
+    local words
+    do
+      local _accum_0 = { }
+      local _len_0 = 1
+      for w in tostring(text):gmatch("%S+") do
+        _accum_0[_len_0] = w
+        _len_0 = _len_0 + 1
+      end
+      words = _accum_0
+    end
+    local lines = { }
+    local current = ""
+    for _index_0 = 1, #words do
+      local word = words[_index_0]
+      local candidate
+      if current == "" then
+        candidate = word
+      else
+        candidate = current .. " " .. word
+      end
+      local width = RenderText:sizeUtf8Text(0, max_w, face, candidate, true).x
+      if width > max_w and current ~= "" then
+        lines[#lines + 1] = current
+        current = word
+      else
+        current = candidate
+      end
+    end
+    if current ~= "" then
+      lines[#lines + 1] = current
+    end
+    if #lines > 0 then
+      lines[#lines + 1] = _("Touch the screen to try again.")
+    end
+    return lines
+  end
   _with_0.draw_error = function(self, target, x, y)
-    local text = tostring(self.error):sub(1, 120)
     local face = Font:getFace("smallinfofont")
-    target:paintRect(x + 10, y + 40, self.w - 20, 90, Blitbuffer.COLOR_WHITE)
-    return RenderText:renderUtf8Text(target, x + 20, y + 90, face, text, true, false, Blitbuffer.COLOR_BLACK)
+    local max_w = math.max(120, self.w - 40)
+    local lines = self:error_lines(self.error, face, max_w)
+    local line_h = face.size + 4
+    local box_h = #lines * line_h + 24
+    target:paintRect(x + 10, y + 40, self.w - 20, box_h, Blitbuffer.COLOR_WHITE)
+    local top = y + 40 + 12 + face.size
+    for i, line in ipairs(lines) do
+      local color
+      if i == #lines then
+        color = Blitbuffer.COLOR_DARK_GRAY
+      else
+        color = Blitbuffer.COLOR_BLACK
+      end
+      RenderText:renderUtf8Text(target, x + 20, top + (i - 1) * line_h, face, line, true, false, color)
+    end
   end
   _with_0.paintTo = function(self, target, x, y)
     if x == nil then
@@ -316,6 +365,7 @@ do
       y = 0
     end
     if self.error then
+      target:paintRect(x, y, self.w, self.h, Blitbuffer.COLOR_WHITE)
       self:draw_error(target, x, y)
       return 
     end

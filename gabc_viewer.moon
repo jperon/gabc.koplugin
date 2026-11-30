@@ -229,15 +229,40 @@ Viewer = with InputContainer\extend
     UIManager\setDirty @, "ui", band
     true
 
+  -- Message d'erreur lisible : mise à la largeur de l'écran, sans planter.
+  .error_lines = (text, face, max_w) =>
+    words = [w for w in tostring(text)\gmatch "%S+"]
+    lines = {}
+    current = ""
+    for word in *words
+      candidate = if current == "" then word else current .. " " .. word
+      width = RenderText\sizeUtf8Text(0, max_w, face, candidate, true).x
+      if width > max_w and current != ""
+        lines[#lines + 1] = current
+        current = word
+      else
+        current = candidate
+    lines[#lines + 1] = current if current != ""
+    lines[#lines + 1] = _("Touch the screen to try again.") if #lines > 0
+    lines
+
   .draw_error = (target, x, y) =>
-    text = tostring(@error)\sub(1, 120)
     face = Font\getFace "smallinfofont"
-    target\paintRect x + 10, y + 40, @w - 20, 90, Blitbuffer.COLOR_WHITE
-    RenderText\renderUtf8Text target, x + 20, y + 90, face, text,
-      true, false, Blitbuffer.COLOR_BLACK
+    max_w = math.max 120, @w - 40
+    lines = @error_lines @error, face, max_w
+    line_h = face.size + 4
+    box_h = #lines * line_h + 24
+    target\paintRect x + 10, y + 40, @w - 20, box_h, Blitbuffer.COLOR_WHITE
+    top = y + 40 + 12 + face.size
+    for i, line in ipairs lines
+      color = if i == #lines then Blitbuffer.COLOR_DARK_GRAY else Blitbuffer.COLOR_BLACK
+      RenderText\renderUtf8Text target, x + 20, top + (i - 1) * line_h, face, line,
+        true, false, color
+
 
   .paintTo = (target, x=0, y=0) =>
     if @error
+      target\paintRect x, y, @w, @h, Blitbuffer.COLOR_WHITE
       @draw_error target, x, y
       return
     return unless @buffer
