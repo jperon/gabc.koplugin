@@ -34,10 +34,13 @@ FAMILY = "serif"
 
 -- Tailles de référence à 100 %, en dp (gabc_engine les convertit selon
 -- l'écran avec Device.screen:scaleBySize). Le réglage « notes » multiplie
--- l'intervalle de portée, le réglage « texte » la taille de base dont dérivent
--- tous les styles (lyrique = 0.9 × base).
-BASE_STAFF_INTERVAL = 10
-BASE_TEXT_SIZE = 20
+-- l'écart entre deux lignes de portée (l'« interligne »), le réglage
+-- « texte » la taille de base dont dérivent tous les styles (lyrique
+-- = 0.9 × base). Le lyrique vaut ainsi ≈ 1,35 interligne, comme dans un
+-- livre de chant ; exsurge nomme « staffInterval » la moitié de cet écart
+-- (un pas de portée), d'où la division par deux dans gabc_engine.render.
+BASE_STAFF_INTERVAL = 12
+BASE_TEXT_SIZE = 18
 
 font_dir = ->
   -- Même résolution que MuPDF : FONTDIR, sinon ./fonts depuis la racine

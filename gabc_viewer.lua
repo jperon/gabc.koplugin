@@ -23,6 +23,7 @@ local ICON_NAME = "appbar.settings"
 local ICON_MARGIN = 14
 local ICON_TAP_FACTOR = 1.5
 local BAR_HEIGHT = 3
+local MARGIN_DP = 15
 local Viewer
 do
   local _with_0 = InputContainer:extend({
@@ -47,7 +48,7 @@ do
     self.text_scale = Settings.get(Settings.TEXT_KEY)
     self.footer_visible = Settings.get_footer_visible()
     Gabc_engine.set_sizes(self.note_scale / 100, self.text_scale / 100)
-    local pages, err = Gabc_engine.open(self.path, self.w, self.h, self:footer_height())
+    local pages, err = Gabc_engine.open(self.path, self.w, self.h, self:footer_height(), self.margin_x, self.margin_y)
     if pages then
       self.pages = pages
       self:render_current()
@@ -83,6 +84,8 @@ do
     self.open_h = Screen:getHeight()
     self.w = self.open_w
     self.h = self.open_h
+    self.margin_x = Screen:scaleBySize(MARGIN_DP)
+    self.margin_y = self.margin_x
     self.dimen = Geom:new({
       x = 0,
       y = 0,
@@ -129,7 +132,7 @@ do
   end
   _with_0.reopen = function(self)
     Gabc_engine.set_sizes(self.note_scale / 100, self.text_scale / 100)
-    local pages, err = Gabc_engine.open(self.path, self.open_w, self.open_h, self:footer_height())
+    local pages, err = Gabc_engine.open(self.path, self.open_w, self.open_h, self:footer_height(), self.margin_x, self.margin_y)
     if not (pages) then
       self.error = err or _("Cannot open this GABC file")
       UIManager:setDirty(self, "full")
@@ -372,12 +375,13 @@ do
     if not (self.buffer) then
       return 
     end
-    local visible_h = min(self.h, max(0, self.page_h))
+    target:paintRect(x, y, self.w, self.h, Blitbuffer.COLOR_WHITE)
+    local mx = self.margin_x or 0
+    local my = self.margin_y or 0
+    local limit = max(0, self.h - my)
+    local visible_h = min(limit, max(0, self.page_h))
     if visible_h > 0 then
-      target:blitFrom(self.buffer, x, y, 0, 0, self.w, visible_h)
-    end
-    if visible_h < self.h then
-      target:paintRect(x, y + visible_h, self.w, self.h - visible_h, Blitbuffer.COLOR_WHITE)
+      target:blitFrom(self.buffer, x + mx, y + my, 0, 0, self.buffer.w, visible_h)
     end
     if self.pages > 0 and self.footer_visible then
       return self:draw_indicator(target, x, y)

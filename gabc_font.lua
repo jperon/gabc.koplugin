@@ -8,8 +8,8 @@ local FILES = {
   BoldItalic = "urw/NimbusRomNo9L-MedIta.cff"
 }
 local FAMILY = "serif"
-local BASE_STAFF_INTERVAL = 10
-local BASE_TEXT_SIZE = 20
+local BASE_STAFF_INTERVAL = 12
+local BASE_TEXT_SIZE = 18
 local font_dir
 font_dir = function()
   local candidates = { }

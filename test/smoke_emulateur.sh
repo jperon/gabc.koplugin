@@ -6,6 +6,7 @@
 #           "wait S"     attend S secondes
 #           "shot NOM"   capture -> $OUT/NOM.png
 #           "rotate"     bouton Rotate 90° du dialogue, rotation et re-rendu vérifiés
+#           "rotation_reset" remet la rotation mémorisée à 0 (ouvertures droites)
 #           "sizes"      sélecteurs à 60/60 + bouton Apply, puis retour à 100/100
 #           "dialog"     ouvre le dialogue, capture, le referme
 #           "footer"     barre (clic à 75 %), appui long (masquer), clic (réafficher)
@@ -126,10 +127,10 @@ end
 
 local function viewer_state(viewer)
   local bb = viewer.buffer
-  return string.format("%d %d %d %d %d %d %d %d %d",
+  return string.format("%d %d %d %d %d %d %d %d %d %d",
     viewer.w or -1, viewer.h or -1, viewer.open_w or -1, viewer.open_h or -1,
     bb and bb.w or -1, bb and bb.h or -1, viewer.page or -1,
-    viewer.pages or -1, Screen:getRotationMode())
+    viewer.pages or -1, Screen:getRotationMode(), viewer.margin_x or 0)
 end
 
 local ffi = require("ffi")
@@ -335,7 +336,7 @@ function Test:init()
       self.reopened = true
       write_file("reopened", "yes\n")
     end
-    for _, name in ipairs({ "rotate", "sizes", "close", "dialog",
+    for _, name in ipairs({ "rotate", "rotation_reset", "sizes", "close", "dialog",
       "dialog_close", "footer_reset", "footer_state", "footer_park", "history",
       "open_extra", "open_nabc", "open_invalid" }) do
       local path = ctrl .. "/" .. name
@@ -345,6 +346,10 @@ function Test:init()
         os.remove(path)
         if name == "rotate" then
           if viewer then rotate_via_dialog(viewer) end
+        elseif name == "rotation_reset" then
+          -- La rotation reste mémorisée par le visualiseur : on la remet à 0
+          -- pour que les ouvertures suivantes (captures) soient droites.
+          Settings.save_rotation(Screen.DEVICE_ROTATED_UPRIGHT)
         elseif name == "sizes" then
           if viewer then sizes_via_dialog(viewer) end
         elseif name == "close" then
@@ -440,6 +445,7 @@ import re, sys
 p = sys.argv[1]
 s = open(p, encoding="utf-8").read()
 s = re.sub(r'(\["start_with"\]\s*=\s*)"[^"]*"', r'\1"filemanager"', s)
+s = re.sub(r'(\["gabc_rotation"\]\s*=\s*)\d+', r'\g<1>0', s)
 open(p, "w", encoding="utf-8").write(s)
 PY
 fi
@@ -524,13 +530,23 @@ echo "OK : GABC ouvert, associé à gabc et présent dans l'historique"
 
 for w in $(xdotool search --onlyvisible --name . 2>/dev/null); do xdotool windowmove $w 0 34; done
 sleep 2
-import -window root "$OUT/start.png"
+SHOT_W=${SMOKE_W:-800}
+SHOT_H=${SMOKE_H:-1100}
+# Capture de la fenêtre de l'émulateur seulement (elle est déplacée en 0,34) :
+# l'image reflète exactement ce que voit l'utilisateur, sans les bandes noires
+# de la racine Xvfb. La fenêtre garde sa taille 800x1100 dans toutes les
+# rotations, le contenu tourne à l'intérieur.
+shot() {
+  import -window root "$OUT/$1.png" 2>/dev/null
+  convert "$OUT/$1.png" -crop "${SHOT_W}x${SHOT_H}+0+34" +repage "$OUT/$1.png" 2>/dev/null
+}
+shot start
 
 click() {
   xdotool mousemove "$1" "$2" click 1
   sleep 2
   NAV=$(( ${NAV:-0} + 1 ))
-  import -window root "$OUT/nav$NAV.png" 2>/dev/null
+  shot "nav$NAV"
 }
 footer_read() {
   rm -f "$CTRL/footer_state_out"
@@ -545,10 +561,10 @@ run_step() {
   case "$1" in
     click) click "$2" "$3" ;;
     wait)  sleep "$2" ;;
-    shot)  import -window root "$OUT/$2.png" ;;
+    shot)  shot "$2" ;;
     dialog)
       touch "$CTRL/dialog"; sleep 2
-      import -window root "$OUT/dialog.png"
+      shot dialog
       touch "$CTRL/dialog_close"; sleep 1
       ;;
     rotate)
@@ -564,17 +580,22 @@ run_step() {
         echo "ÉCHEC : bouton Rotate introuvable" >&2; exit 1
       fi
       set -- $BEFORE
-      BW=$1; BH=$2; BOW=$3; BOH=$4; BBW=$5; BBH=$6; BP=$7; BPG=$8; BROT=$9
+      BW=$1; BH=$2; BOW=$3; BOH=$4; BBW=$5; BBH=$6; BP=$7; BPG=$8; BROT=$9; BM=${10}
       set -- $AFTER
-      AW=$1; AH=$2; AOW=$3; AOH=$4; ABW=$5; ABH=$6; AP=$7; APG=$8; AROT=$9
+      AW=$1; AH=$2; AOW=$3; AOH=$4; ABW=$5; ABH=$6; AP=$7; APG=$8; AROT=$9; AM=${10}
       NEXT=$(( (BROT + 1) % 4 ))
       if [ "$AW" != "$BOH" ] || [ "$AH" != "$BW" ] || \
          [ "$AOW" != "$BOH" ] || [ "$AOH" != "$BW" ] || \
-         [ "$ABW" != "$AW" ] || [ "$AROT" != "$NEXT" ] || [ "$APG" -lt 1 ]; then
+         [ "$ABW" != "$(( AW - 2 * AM ))" ] || [ "$BM" != "$AM" ] || \
+         [ "$AROT" != "$NEXT" ] || [ "$APG" -lt 1 ]; then
         echo "ÉCHEC : rotation non répercutée ($BEFORE -> $AFTER)" >&2; exit 1
       fi
       echo "OK : rotation ${BROT} -> ${AROT}, page regravée ${AW}x${ABH} (avant ${BW}x${BBH})"
-      import -window root "$OUT/rotation.png"
+      shot rotation
+      ;;
+    rotation_reset)
+      # La rotation mémorisée ne doit pas fuir vers les ouvertures suivantes.
+      touch "$CTRL/rotation_reset"; sleep 1
       ;;
     sizes)
       rm -f "$CTRL/sizes_state"
@@ -595,7 +616,7 @@ run_step() {
         echo "ÉCHEC : Apply ou tailles incorrectes ($STATE)" >&2; exit 1
       fi
       echo "OK : 60/60 appliqué via Apply, enregistré et page regravée"
-      import -window root "$OUT/sizes.png"
+      shot sizes
       ;;
     footer)
       touch "$CTRL/footer_reset"; sleep 1
@@ -622,7 +643,7 @@ run_step() {
           echo "ÉCHEC : navigation à 75 % : $PARKPAGE -> $NAVPAGE, attendu $EXP" >&2; exit 1
         fi
         echo "OK : clic à 75 % de la barre -> page $PARKPAGE à $NAVPAGE / $PAGES"
-        import -window root "$OUT/footer_nav.png"
+        shot footer_nav
       else
         # Un chant gravé à la largeur réelle peut tenir sur une seule page :
         # la navigation au prorata n'a alors pas de cible distincte.
@@ -636,7 +657,7 @@ run_step() {
         echo "ÉCHEC : appui long n'a pas masqué le pied ($HIDDEN)" >&2; exit 1
       fi
       echo "OK : appui long dans la bande -> masqué, aucun dialogue"
-      import -window root "$OUT/footer_hidden.png"
+      shot footer_hidden
       xdotool mousemove "$FX" "$FY" click 1; sleep 2
       SHOWN=$(footer_read); set -- $SHOWN
       if [ "$1" != "true" ] || [ "$2" != "true" ] || [ "$3" != "$NAVPAGE" ] \
@@ -644,7 +665,7 @@ run_step() {
         echo "ÉCHEC : clic n'a pas réaffiché le pied ($SHOWN)" >&2; exit 1
       fi
       echo "OK : clic dans la bande masquée -> visible, page inchangée"
-      import -window root "$OUT/footer_visible.png"
+      shot footer_visible
       ;;
     close)
       rm -f "$CTRL/close_state"
@@ -661,7 +682,7 @@ run_step() {
     history)
       rm -f "$CTRL/history_xy" "$CTRL/reopened"
       touch "$CTRL/history"; sleep 3
-      import -window root "$OUT/historique.png"
+      shot historique
       if [ ! -s "$CTRL/history_xy" ]; then
         echo "ÉCHEC : première entrée de l'historique introuvable" >&2; exit 1
       fi
@@ -672,7 +693,7 @@ run_step() {
         tail -20 "$LOG"; exit 1
       fi
       echo "OK : GABC rouvert depuis l'historique"
-      import -window root "$OUT/historique_rouverte.png"
+      shot historique_rouverte
       ;;
     open_extra)
       rm -f "$CTRL/extra_state"
@@ -685,7 +706,7 @@ run_step() {
         echo "ÉCHEC : hors corpus pages=$PAGES erreur=$ERR" >&2; exit 1
       fi
       echo "OK : GABC hors corpus ouvert ($PAGES page(s), aucune erreur)"
-      import -window root "$OUT/hors_corpus.png"
+      shot hors_corpus
       ;;
     open_nabc)
       rm -f "$CTRL/nabc_state" "$CTRL/nabc_has_nabc"
@@ -704,7 +725,7 @@ run_step() {
         echo "ÉCHEC : le SVG rendu ne contient pas de NABC" >&2; exit 1
       fi
       echo "OK : GABC à NABC rendu ($PAGES page(s), NABC présent, aucune erreur)"
-      import -window root "$OUT/nabc.png"
+      shot nabc
       ;;
     open_invalid)
       rm -f "$CTRL/invalid_state"
@@ -717,7 +738,7 @@ run_step() {
         echo "ÉCHEC : message invalide inattendu (pages=$PAGES, erreur=$ERR)" >&2; exit 1
       fi
       echo "OK : GABC invalide -> message lisible, pas de plantage"
-      import -window root "$OUT/invalide.png"
+      shot invalide
       ;;
     *) echo "étape inconnue : $*" >&2 ;;
   esac
@@ -725,13 +746,13 @@ run_step() {
 
 if [ "$#" -eq 0 ]; then
   set -- "click 650 600" "shot page_suivante" "click 150 600" "shot page_precedente" \
-       "rotate" "shot apres_rotation" "dialog" "sizes" "footer" \
+       "rotate" "shot apres_rotation" "rotation_reset" "dialog" "sizes" "footer" \
        "close" "history" "open_extra" "open_nabc" "open_invalid"
 fi
 for etape in "$@"; do run_step "$etape"; done
 
 sleep 3
-import -window root "$OUT/final.png" 2>/dev/null
+shot final 2>/dev/null
 if grep -q "Traceback\|attempt to\|luajit:\|stack traceback" "$LOG"; then
   echo "ÉCHEC : erreur dans l'émulateur (journal : $LOG)"
   grep -n -B1 -A8 "luajit:\|attempt to\|stack traceback" "$LOG" | head -40

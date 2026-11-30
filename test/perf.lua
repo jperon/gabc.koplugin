@@ -15,8 +15,10 @@ local reserve = tonumber(arg[3]) or 60
 -- Même règle que Screen:scaleBySize quand le DPI n'est pas forcé (émulateur) :
 -- l'échelle de taille suit le plus petit côté, 600 px = 100 %.
 local scale = math.min(width, height) / 600
-local staff = tonumber(os.getenv("GABC_PERF_STAFF")) or math.ceil(10 * scale)
-local text = tonumber(os.getenv("GABC_PERF_TEXT")) or math.ceil(20 * scale)
+local staff = tonumber(os.getenv("GABC_PERF_STAFF")) or math.ceil(12 * scale)
+local text = tonumber(os.getenv("GABC_PERF_TEXT")) or math.ceil(18 * scale)
+-- Même marge que gabc_viewer (MARGIN_DP = 15).
+local margin = tonumber(os.getenv("GABC_PERF_MARGIN")) or math.ceil(15 * scale)
 Engine.set_base_sizes(staff, text)
 
 local function ms(seconds)
@@ -36,7 +38,7 @@ for i = 4, #arg do
   f:close()
 
   local t1 = os.clock()
-  local pages, err = Engine.open(path, width, height, reserve)
+  local pages, err = Engine.open(path, width, height, reserve, margin, margin)
   local open_ms = (os.clock() - t1) * 1000
   assert(pages, tostring(err))
 
@@ -47,9 +49,9 @@ for i = 4, #arg do
 
   local svg_w, svg_h = Engine.parse_size(Engine.svg)
   print(string.format(
-    "%s\tbytes=%d\tsvg=%dx%.0f\tsvg_bytes=%d\tpages=%d\tstaff=%d\ttext=%d\tfont=%.1fms\trender=%sms\topen=%sms\tmupdf_page1=%sms\tpage_px=%dx%d",
-    path:match("[^/]+$"), #source, svg_w, svg_h, #Engine.svg, pages, staff, text,
-    font_ms, ms(Engine.render_time), ms(open_ms / 1000), ms(page_ms / 1000), width, ph))
+    "%s\tbytes=%d\tsvg=%dx%.0f\tsvg_bytes=%d\tpages=%d\tstaff=%d\ttext=%d\tmargin=%d\tfont=%.1fms\trender=%sms\topen=%sms\tmupdf_page1=%sms\tpage_px=%dx%d",
+    path:match("[^/]+$"), #source, svg_w, svg_h, #Engine.svg, pages, staff, text, margin,
+    font_ms, ms(Engine.render_time), ms(open_ms / 1000), ms(page_ms / 1000), bb.w, ph))
   font_ms = 0
   Engine.close()
 end

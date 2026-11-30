@@ -27,6 +27,9 @@ ICON_NAME = "appbar.settings"
 ICON_MARGIN = 14
 ICON_TAP_FACTOR = 1.5
 BAR_HEIGHT = 3
+-- Marge autour de la gravure, en dp (≈ 3 mm à 160 dpi sur l'émulateur) :
+-- la portée ne touche plus les bords et la clé n'est plus rognée.
+MARGIN_DP = 15
 
 Viewer = with InputContainer\extend
   name: "gabc_viewer"
@@ -50,7 +53,8 @@ Viewer = with InputContainer\extend
     @text_scale = Settings.get Settings.TEXT_KEY
     @footer_visible = Settings.get_footer_visible!
     Gabc_engine.set_sizes @note_scale / 100, @text_scale / 100
-    pages, err = Gabc_engine.open @path, @w, @h, @footer_height!
+    pages, err = Gabc_engine.open @path, @w, @h, @footer_height!,
+      @margin_x, @margin_y
     if pages
       @pages = pages
       @render_current!
@@ -71,6 +75,8 @@ Viewer = with InputContainer\extend
     @open_h = Screen\getHeight!
     @w = @open_w
     @h = @open_h
+    @margin_x = Screen\scaleBySize MARGIN_DP
+    @margin_y = @margin_x
     @dimen = Geom\new x: 0, y: 0, w: @w, h: @h
     if Device\isTouchDevice!
       range = Geom\new x: 0, y: 0, w: @w, h: @h
@@ -90,7 +96,8 @@ Viewer = with InputContainer\extend
 
   .reopen = =>
     Gabc_engine.set_sizes @note_scale / 100, @text_scale / 100
-    pages, err = Gabc_engine.open @path, @open_w, @open_h, @footer_height!
+    pages, err = Gabc_engine.open @path, @open_w, @open_h, @footer_height!,
+      @margin_x, @margin_y
     unless pages
       @error = err or _("Cannot open this GABC file")
       UIManager\setDirty @, "full"
@@ -266,11 +273,14 @@ Viewer = with InputContainer\extend
       @draw_error target, x, y
       return
     return unless @buffer
-    visible_h = min @h, max(0, @page_h)
+    -- La gravure est décalée des marges ; le reste de l'écran reste blanc.
+    target\paintRect x, y, @w, @h, Blitbuffer.COLOR_WHITE
+    mx = @margin_x or 0
+    my = @margin_y or 0
+    limit = max 0, @h - my
+    visible_h = min limit, max(0, @page_h)
     if visible_h > 0
-      target\blitFrom @buffer, x, y, 0, 0, @w, visible_h
-    if visible_h < @h
-      target\paintRect x, y + visible_h, @w, @h - visible_h, Blitbuffer.COLOR_WHITE
+      target\blitFrom @buffer, x + mx, y + my, 0, 0, @buffer.w, visible_h
     @draw_indicator target, x, y if @pages > 0 and @footer_visible
 
   .onShow = =>

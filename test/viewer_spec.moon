@@ -132,4 +132,23 @@ assert (#nabc_lines >= 1), "bornes de ligne absentes pour le NABC"
 ok, plain_svg = pcall Exsurge.render_svg, nabc_source, 400
 assert (ok and type(plain_svg) == "string"), "NABC sans police doit rester rendable"
 
+-- (8) MuPDF ignore la feuille <style> : la taille et la famille de chaque
+--     classe sont recopiées en attributs sur les <text> (sinon syllabes
+--     minuscules et positions mesurées fausses).
+styled = '<svg><style>svg.Exsurge .lyric{fill:#000;font-family:serif;' ..
+  'font-size:24.3px;font-kerning:normal}svg.Exsurge .title{fill:#000;' ..
+  'font-family:serif;font-size:40.5px}</style>' ..
+  '<text class="lyric" x="0" style="">AL</text>' ..
+  '<text class="title" x="0">T</text>' ..
+  '<text class="lyric" x="0" font-size="10">déjà</text></svg>'
+inlined = Engine.inline_text_styles styled, "serif"
+assert (inlined\find(
+  '<text class="lyric" x="0" style="" font-family="serif" font-size="24.3">',
+  1, true)), "taille du lyrique non recopiée"
+assert (inlined\find(
+  '<text class="title" x="0" font-family="serif" font-size="40.5">', 1, true)),
+  "taille du titre non recopiée"
+assert (inlined\find('<text class="lyric" x="0" font-size="10">', 1, true)),
+  "une taille explicite a été écrasée"
+
 print "viewer_spec: OK"
