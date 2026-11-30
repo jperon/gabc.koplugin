@@ -11,6 +11,8 @@
 #           "footer"     barre (clic à 75 %), appui long (masquer), clic (réafficher)
 #           "close"      ferme le visualiseur et vérifie la rotation restaurée
 #           "history"    touche la première entrée de l'historique et vérifie la réouverture
+#           "open_extra" ouvre test/extra.gabc (hors corpus) et vérifie le rendu
+#           "open_invalid" ouvre test/invalid.gabc et vérifie le message d'erreur
 #
 # Le fichier ouvert est un .gabc du corpus, absolutisé via GABC_SMOKE_OPEN. Le
 # visualiseur s'ouvre comme le ferait un tap dans le gestionnaire de fichiers
@@ -96,6 +98,8 @@ local Settings = require("gabc_settings")
 local Test = WidgetContainer:extend{ name = "zzgabctest" }
 local ctrl = os.getenv("GABC_SMOKE_CTRL")
 local open_path = os.getenv("GABC_SMOKE_OPEN")
+local extra_path = os.getenv("GABC_SMOKE_EXTRA")
+local invalid_path = os.getenv("GABC_SMOKE_INVALID")
 local Screen = Device.screen
 
 local function find_viewer()
@@ -103,6 +107,13 @@ local function find_viewer()
     local widget = entry.widget
     if widget and widget.name == "gabc_viewer" then return widget end
   end
+end
+
+local function open_other(path)
+  local viewer = find_viewer()
+  if viewer then viewer:onClose() end
+  local fm = FileManager.instance
+  if fm then fm:openFile(path) end
 end
 
 local function write_file(name, text)
@@ -301,6 +312,13 @@ function Test:init()
   self.poll = function()
     -- Provider effectivement retenu pour .gabc (association "Open with").
     local viewer = find_viewer()
+    if self.pending_path and viewer and viewer.path == self.pending_path then
+      write_file(self.pending_name .. "_state", string.format("%s|%s|%s\n",
+        tostring(viewer.pages or -1), tostring(viewer.page or -1),
+        tostring(viewer.error or "")))
+      self.pending_path = nil
+      self.pending_name = nil
+    end
     if viewer and not self.marked then
       self.marked = true
       local p = G_reader_settings:readSetting("provider", {})
@@ -311,7 +329,8 @@ function Test:init()
       write_file("reopened", "yes\n")
     end
     for _, name in ipairs({ "rotate", "sizes", "close", "dialog",
-      "dialog_close", "footer_reset", "footer_state", "footer_park", "history" }) do
+      "dialog_close", "footer_reset", "footer_state", "footer_park", "history",
+      "open_extra", "open_invalid" }) do
       local path = ctrl .. "/" .. name
       local f = io.open(path, "r")
       if f then
@@ -369,6 +388,18 @@ function Test:init()
             if old then old:onClose() end
             fm.history:onShowHist()
             write_history_xy(ctrl .. "/history_xy")
+          end
+        elseif name == "open_extra" then
+          if extra_path then
+            self.pending_name = "extra"
+            self.pending_path = extra_path
+            open_other(extra_path)
+          end
+        elseif name == "open_invalid" then
+          if invalid_path then
+            self.pending_name = "invalid"
+            self.pending_path = invalid_path
+            open_other(invalid_path)
           end
         end
       end
@@ -436,6 +467,7 @@ setsid nice -n 19 ionice -c3 prlimit --as=3000000000 env PATH="$WPATH:$PATH" LC_
   EMULATE_READER_W=${SMOKE_W:-800} EMULATE_READER_H=${SMOKE_H:-1100} EMULATE_READER_DPI=160 \
   LD_LIBRARY_PATH="$SDL_LIB:${LD_LIBRARY_PATH:-}" \
   GABC_SMOKE_CTRL="$CTRL" GABC_SMOKE_OPEN="$SAMPLE" \
+  GABC_SMOKE_EXTRA="$HERE/test/extra.gabc" GABC_SMOKE_INVALID="$HERE/test/invalid.gabc" \
   sh -c 'cd "$1" && exec ./luajit reader.lua -d "$2"' sh "$EMU" "$HERE/test/corpus" >"$LOG" 2>&1 &
 EPID=$!
 
@@ -563,18 +595,25 @@ run_step() {
         *-*) echo "ÉCHEC : géométrie du pied introuvable ($BEFORE)" >&2; exit 1 ;;
       esac
       echo "$EXP" > "$CTRL/footer_park_arg"
-      touch "$CTRL/footer_park"; sleep 2
-      PARKED=$(footer_read); set -- $PARKED; PARKPAGE=$3
-      if [ "$PARKPAGE" = "$EXP" ]; then
-        echo "ÉCHEC : page de départ égale à la cible ($PARKED)" >&2; exit 1
+      if [ "$PAGES" -gt 1 ]; then
+        touch "$CTRL/footer_park"; sleep 2
+        PARKED=$(footer_read); set -- $PARKED; PARKPAGE=$3
+        if [ "$PARKPAGE" = "$EXP" ]; then
+          echo "ÉCHEC : page de départ égale à la cible ($PARKED)" >&2; exit 1
+        fi
+        xdotool mousemove "$NX" "$NY" click 1; sleep 2
+        NAV=$(footer_read); set -- $NAV; NAVPAGE=$3
+        if [ "$NAVPAGE" != "$EXP" ] || [ "$NAVPAGE" = "$PARKPAGE" ]; then
+          echo "ÉCHEC : navigation à 75 % : $PARKPAGE -> $NAVPAGE, attendu $EXP" >&2; exit 1
+        fi
+        echo "OK : clic à 75 % de la barre -> page $PARKPAGE à $NAVPAGE / $PAGES"
+        import -window root "$OUT/footer_nav.png"
+      else
+        # Un chant gravé à la largeur réelle peut tenir sur une seule page :
+        # la navigation au prorata n'a alors pas de cible distincte.
+        NAVPAGE=$3
+        echo "OK : chant d'une page, navigation au prorata sans objet"
       fi
-      xdotool mousemove "$NX" "$NY" click 1; sleep 2
-      NAV=$(footer_read); set -- $NAV; NAVPAGE=$3
-      if [ "$NAVPAGE" != "$EXP" ] || [ "$NAVPAGE" = "$PARKPAGE" ]; then
-        echo "ÉCHEC : navigation à 75 % : $PARKPAGE -> $NAVPAGE, attendu $EXP" >&2; exit 1
-      fi
-      echo "OK : clic à 75 % de la barre -> page $PARKPAGE à $NAVPAGE / $PAGES"
-      import -window root "$OUT/footer_nav.png"
       xdotool mousemove "$FX" "$FY" mousedown 1; sleep 1.5; xdotool mouseup 1; sleep 2
       HIDDEN=$(footer_read); set -- $HIDDEN
       if [ "$1" != "false" ] || [ "$2" != "false" ] || [ "$3" != "$NAVPAGE" ] \
@@ -620,6 +659,32 @@ run_step() {
       echo "OK : GABC rouvert depuis l'historique"
       import -window root "$OUT/historique_rouverte.png"
       ;;
+    open_extra)
+      rm -f "$CTRL/extra_state"
+      touch "$CTRL/open_extra"; sleep 5
+      if [ ! -s "$CTRL/extra_state" ]; then
+        echo "ÉCHEC : GABC hors corpus non ouvert" >&2; exit 1
+      fi
+      IFS='|' read -r PAGES PAGE ERR < "$CTRL/extra_state"
+      if [ "$PAGES" -lt 1 ] 2>/dev/null || [ -n "$ERR" ]; then
+        echo "ÉCHEC : hors corpus pages=$PAGES erreur=$ERR" >&2; exit 1
+      fi
+      echo "OK : GABC hors corpus ouvert ($PAGES page(s), aucune erreur)"
+      import -window root "$OUT/hors_corpus.png"
+      ;;
+    open_invalid)
+      rm -f "$CTRL/invalid_state"
+      touch "$CTRL/open_invalid"; sleep 5
+      if [ ! -s "$CTRL/invalid_state" ]; then
+        echo "ÉCHEC : GABC invalide non traité" >&2; exit 1
+      fi
+      IFS='|' read -r PAGES PAGE ERR < "$CTRL/invalid_state"
+      if [ "${PAGES:-0}" -ne 0 ] || ! printf '%s' "$ERR" | grep -q "GABC invalide"; then
+        echo "ÉCHEC : message invalide inattendu (pages=$PAGES, erreur=$ERR)" >&2; exit 1
+      fi
+      echo "OK : GABC invalide -> message lisible, pas de plantage"
+      import -window root "$OUT/invalide.png"
+      ;;
     *) echo "étape inconnue : $*" >&2 ;;
   esac
 }
@@ -627,7 +692,7 @@ run_step() {
 if [ "$#" -eq 0 ]; then
   set -- "click 650 600" "shot page_suivante" "click 150 600" "shot page_precedente" \
        "rotate" "shot apres_rotation" "dialog" "sizes" "footer" \
-       "close" "history"
+       "close" "history" "open_extra" "open_invalid"
 fi
 for etape in "$@"; do run_step "$etape"; done
 

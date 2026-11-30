@@ -10,13 +10,35 @@ if found then
   ROOT = found
 end
 local read
-read = function(name)
-  local f = assert(io.open(ROOT .. "/test/reference/" .. name .. ".svg", "r"))
-  local svg = f:read("*a")
+read = function(path)
+  local f = assert(io.open(path, "r"))
+  local text = f:read("*a")
   f:close()
-  return svg
+  return text
 end
-local svg = read("fixture-ad-te-domine-verse-1")
+local read_svg
+read_svg = function(name)
+  return read(ROOT .. "/test/reference/" .. name .. ".svg")
+end
+local assert_no_cut
+assert_no_cut = function(bounds, lines, label)
+  for i, b in ipairs(bounds) do
+    assert(b[2] > b[1], tostring(label) .. ": page " .. tostring(i) .. " vide")
+  end
+  local prev = 0
+  for i, b in ipairs(bounds) do
+    assert(b[1] == prev, tostring(label) .. ": page " .. tostring(i) .. " ne commence pas où la précédente finit")
+    prev = b[2]
+  end
+  for _index_0 = 1, #bounds do
+    local b = bounds[_index_0]
+    for _index_1 = 1, #lines do
+      local line = lines[_index_1]
+      assert(not (b[1] > line.top + 0.001 and b[1] < line.bottom - 0.001), tostring(label) .. ": frontière " .. tostring(b[1]) .. " dans la ligne " .. tostring(line.top) .. ".." .. tostring(line.bottom))
+    end
+  end
+end
+local svg = read_svg("fixture-ad-te-domine-verse-1")
 local w, h = Engine.parse_size(svg)
 assert(w == 400 and h > 700, "dimensions SVG inattendues: " .. tostring(w) .. "x" .. tostring(h))
 local ys = Engine.line_positions(svg)
@@ -41,22 +63,69 @@ assert((piece:find('height="' .. bounds[1][2] .. '"', 1, true)), "hauteur de pag
 assert((piece:find('viewBox="0 0 400 ' .. bounds[1][2] .. '"', 1, true)), "viewBox non réécrit")
 assert((piece:match("<defs")), "defs perdus")
 assert(#Engine.line_positions(piece) == #ys, "contenu des lignes altéré")
+local lines = {
+  {
+    top = 0,
+    bottom = 100
+  },
+  {
+    top = 115,
+    bottom = 200
+  },
+  {
+    top = 215,
+    bottom = 300
+  }
+}
+local b2 = Engine.line_page_bounds(lines, 300, 180)
+local close_enough = #b2 == 3 and b2[1][1] == 0 and b2[1][2] == 115 and b2[2][1] == 115 and b2[2][2] == 215 and b2[3][1] == 215 and b2[3][2] == 300
+assert(close_enough, "découpe entre lignes incorrecte")
+assert_no_cut(b2, lines, "capacité 180")
+local b3 = Engine.line_page_bounds(lines, 300, 90)
+assert(#b3 == 3, "attendu 3 pages (une ligne débordante chacune), obtenu " .. tostring(#b3))
+assert_no_cut(b3, lines, "capacité 90")
 local plain = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="1000" ' .. 'viewBox="0 0 400 1000"><g><g class="Titles"></g></g></svg>'
-local b2 = Engine.page_bounds(plain, 400, 400, 0)
-assert(#b2 == 3, "attendu 3 pages sans lignes, obtenu " .. tostring(#b2))
-assert(((b2[1][1] == 0 and b2[1][2] == 400 and b2[2][2] == 800 and b2[3][2] == 1000)), "découpe de repli incorrecte")
-local one = '<svg width="400" height="1000"><g class="chantLine" ' .. 'transform="translate(0,500)"></g></svg>'
-local b3 = Engine.page_bounds(one, 400, 400, 0)
-assert((#b3 == 3 and b3[1][2] == 400 and b3[2][1] == 400), "une ligne isolée doit encore être découpée")
-local f = assert(io.open(ROOT .. "/test/corpus/fixture-ad-te-domine-verse-1.gabc", "r"))
-local source = f:read("*a")
-f:close()
-local got = Exsurge.render_svg(source, 400, {
-  path = ROOT .. "/test/corpus/fixture-ad-te-domine-verse-1.gabc"
+local b4 = Engine.page_bounds(plain, 400, 400, 0)
+assert(#b4 == 3, "attendu 3 pages sans lignes, obtenu " .. tostring(#b4))
+assert(((b4[1][1] == 0 and b4[1][2] == 400 and b4[2][2] == 800 and b4[3][2] == 1000)), "découpe de repli incorrecte")
+local source = read(ROOT .. "/test/corpus/fixture-ad-te-domine-verse-1.gabc")
+local got, got_lines = Exsurge.render_svg(source, 400)
+assert(got == svg, "le moteur ne renvoie pas le SVG de référence")
+assert(#got_lines == 8, "attendu 8 bornes de ligne, obtenu " .. tostring(#got_lines))
+local prev_top = -math.huge
+for _index_0 = 1, #got_lines do
+  local line = got_lines[_index_0]
+  assert(line.top >= prev_top, "bornes de ligne non ordonnées")
+  assert(line.bottom > line.top, "borne de ligne vide")
+  prev_top = line.top
+end
+local wide, wide_lines = Exsurge.render_svg(source, 800, {
+  staff_interval = 10,
+  note_scale = 1,
+  text_size = 20,
+  text_scale = 1
 })
-assert(got == svg, "le shim ne renvoie pas le SVG de référence")
-local ok, err = pcall(Exsurge.render_svg, source, 400, {
-  path = "/tmp/inconnu.gabc"
-})
-assert(not ok and (tostring(err):match("moteur non port")), "un fichier hors corpus doit être refusé: " .. tostring(tostring(err)))
+local w2, h2 = Engine.parse_size(wide)
+assert(w2 > 400 and #wide_lines >= 3, "SVG large inattendu: " .. tostring(w2) .. "x" .. tostring(h2) .. ", " .. tostring(#wide_lines) .. " lignes")
+local scale = 800 / w2
+local cap = (1100 - 60) / scale
+local b5 = Engine.line_page_bounds(wide_lines, h2, cap)
+assert(#b5 >= 1 and b5[#b5][2] == h2, "pagination incomplète du SVG large")
+assert_no_cut(b5, wide_lines, "SVG large")
+local extra = read(ROOT .. "/test/extra.gabc")
+local extra_svg, extra_lines = Exsurge.render_svg(extra, 400)
+assert((type(extra_svg) == "string" and extra_svg:match("^<svg")), "SVG hors corpus absent")
+assert((extra_svg:match('class="chantLine"')), "aucune ligne de chant hors corpus")
+assert(#extra_lines >= 1, "bornes de ligne absentes hors corpus")
+local invalid = read(ROOT .. "/test/invalid.gabc")
+local ok, err = pcall(Exsurge.render_svg, invalid, 400)
+assert(not ok, "un GABC invalide doit lever une erreur")
+local message = Engine.readable_error(err)
+assert((message:match("^GABC invalide")), "message invalide peu lisible: " .. tostring(message))
+assert((not message:match("%.lua:%d+:")), "chemin interne resté dans le message: " .. tostring(message))
+local nabc = "name: NABC;\nnabc-lines: 1;\n%%\n(c4) A(f|g)\n"
+ok, err = pcall(Exsurge.render_svg, nabc, 400)
+assert(not ok, "NABC doit lever une erreur")
+message = Engine.readable_error(err)
+assert((message:match("NABC non pris en charge")), "message NABC peu lisible: " .. tostring(message))
 return print("viewer_spec: OK")
