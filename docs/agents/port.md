@@ -56,6 +56,7 @@ tools/ref/gen-glyphs.mjs                # régénère exsurge/glyphs.lua (82 gly
 tools/ref/gen-nabc.mjs                  # régénère exsurge/nabc/<font>.lua (OFL)
 moonc <fichier>.moon                    # produit le .lua à côté (comme score.koplugin)
 test/run.sh                             # tous les test/*_spec.lua sous luajit
+test/perf.lua 800 1100 60 <fichier...>  # render_svg + MuPDF page 1, en ms (depuis la racine de l'émulateur)
 ```
 
 `tools/fetch-exsurge.sh` ne retélécharge rien si `tmp/exsurge` est déjà au bon
@@ -115,6 +116,71 @@ L'API `gabc.render_svg(source, width, opts)` est exposée par
 NABC, ses trois polices et le saut de ligne optimal de `LineBreaking.ts` sont
 portés. `updateMappingsFromSource` et la sérialisation ne sont pas portés
 (hors rendu).
+
+### Intégration au visualiseur
+
+- **Mesure réelle.** `gabc_font.moon` charge les quatre visages
+  `fonts/urw/NimbusRomNo9L-Reg/RegIta/Med/MedIta.cff` avec `ffi/freetype` et
+  interroge FreeType en `FT_LOAD_NO_SCALE + FT_LOAD_NO_HINTING` : les métriques
+  sont en unités de la police, sans arrondi de pixels. `layout(text)` rend
+  `advanceWidth` (somme des avances, sans crénage) et
+  `bbox = { minX, maxY, height }` (union des boîtes d'encre), le même contrat
+  que la police factice. Le `FT_Face` reste référencé par sa `FT_Size` : sans
+  cela, le ramasse-miettes libère le visage et FreeType provoque un
+  segfault.
+- **Pourquoi Nimbus Roman et pas Noto Serif.** `source/svg/svg-run.c`
+  (`svg_load_font`) n'utilise pas le nom de `font-family` : il ne teste que
+  `monospace`/`Courier`, `sans-serif`/`Arial`/`Helvetica`, et prend
+  `Times-Roman` par défaut. KOReader construit MuPDF avec `NOBUILTINFONT` et
+  `fz_lookup_base14_font_from_file` résout `Times-Roman` vers
+  `fonts/urw/NimbusRomNo9L-Reg.cff` (`Times-Italic` → `RegIta`, gras → `Med`,
+  gras italique → `MedIta`). C'est donc ce fichier qu'il faut mesurer ; le SVG
+  reçoit `font-family: serif`. MuPDF ne sait pas charger une police nommée
+  arbitraire en SVG : Noto Serif obligerait à embarquer la police, ce qui n'est
+  pas le chemin retenu.
+- **Tailles.** `gabc_font.BASE_STAFF_INTERVAL = 10` et
+  `BASE_TEXT_SIZE = 20` sont des tailles en dp : `gabc_engine` les passe par
+  `Device.screen:scaleBySize` (≈ 14 et 27 px en 800×1100 dans l'émulateur,
+  10 et 20 en 600×800 ; le facteur suit le plus petit côté). Le lyrique vaut
+  0.9 × la taille de base. `render_svg` applique
+  `setFont(family, text_size * text_scale, …)` puis
+  `setGlyphScaling(staff_interval * note_scale / glyphPunctumWidth)` ; les deux
+  réglages du dialogue sont donc transmis au moteur. Sans ces options, le
+  rendu par défaut est inchangé (contrat de l'oracle).
+- **NABC.** `gabc_engine.render` lit l'en-tête `nabc-lines` et passe
+  `nabcFont = "gregall"` à `render_svg` : exsurge ne dessine le NABC que si une
+  police est fournie, et le GABC ne nomme pas la sienne (Gregorio la choisit
+  par `\gresetnabcfont`). Les données `exsurge/nabc/*` sont sous SIL OFL 1.1.
+  Le visualiseur affiche donc le NABC, et `viewer_spec` vérifie le SVG et
+  l'absence d'`ERR` ; le smoke ouvre `nabc-st-gall-basic.gabc` et contrôle que
+  le SVG rendu contient bien un groupe `nabc`.
+- **Pagination.** `render_svg` renvoie en deuxième valeur une liste
+  `{top, bottom}` par ChantLine, en unités SVG : `top = line.bounds.y +
+  notationBounds.y`, `bottom = top + notationBounds.height`.
+  `gabc_engine.line_page_bounds` remplit les pages avec ces bornes et place la
+  frontière dans le blanc entre deux lignes (au plus tôt à la fin de la
+  dernière ligne retenue, au plus tard à la capacité) ; une ligne plus haute
+  qu'une page déborde seule plutôt que d'être coupée. Le repli par
+  `line_positions` (analyse des groupes `chantLine`) ne sert plus qu'aux SVG
+  sans bornes.
+- **Erreurs.** `gabc_engine.readable_error` retire les préfixes
+  `fichier:ligne:` et traduit une erreur d'exécution en message court ; le
+  visualiseur efface l'écran et affiche le message sur plusieurs lignes. Le
+  NABC n'est plus une erreur : il est rendu.
+- **Bug d'en-tête corrigé.** `GabcHeader.init` faisait `continue unless cm`
+  dans une boucle `while` avec `i += 1` après le `continue` : une ligne vide
+  (fin d'en-tête) bouclait à l'infini. Le corps est maintenant un `if`
+  ordinaire et `i` avance toujours. Les 113 SVG de référence restent inchangés
+  (les cas NABC, qui ont un en-tête `nabc-lines` et `%%`, en dépendent).
+- **Mesures de performance** (LuaJIT de l'émulateur, écran 800×1100, réserve
+  60 px donc staff 14 / texte 27, `test/perf.lua`) :
+  - `fixture-ad-te-domine-verse-1.gabc` (1 080 octets, le plus long du
+    corpus) : police 4,0 ms, `render_svg` 138,1 ms, ouverture totale 153,6 ms,
+    MuPDF page 1 11,1 ms, SVG 800×1815, 2 pages ;
+  - `fixture-dextera-domini-verse-1.gabc` : `render_svg` 109,1 ms, ouverture
+    109,2 ms, MuPDF page 1 8,4 ms, SVG 800×1483, 2 pages.
+  Aucun point chaud au-delà du budget de 2 s ; rien n'a été optimisé.
+
 
 ### Pièges rencontrés (à garder en tête)
 

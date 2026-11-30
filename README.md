@@ -31,13 +31,22 @@ dans `gabc_note_scale` et `gabc_text_scale` ; **Apply** rouvre le chant à la
 nouvelle échelle. La rotation est mémorisée dans `gabc_rotation` et KOReader
 retrouve son mode d'origine à la fermeture.
 
-Le moteur d'exsurge est porté : `exsurge/init.moon` rend le GABC lui-même
-(notes, NABC de Gregorio au-dessus et au-dessous de la portée, sauts de ligne
-gloutons ou optimaux) et produit le SVG. Le visualiseur ne parle qu'à
-`gabc_engine.moon`.
+Le moteur d'exsurge est porté dans `exsurge/` et le visualiseur grave le SVG à
+la largeur réelle de l'écran, avec la mesure FreeType de la police que MuPDF
+dessine pour la famille `serif` (Nimbus Roman No9 L, le Times de KOReader).
+La pagination coupe entre deux lignes de chant à partir des bornes fournies par
+le moteur : aucune portée n'est tranchée en bas de page. Les tailles des notes
+et du texte du dialogue de réglages sont transmises à la gravure
+(`staff_interval` et `text_size`). Le NABC de Gregorio est rendu avec ses
+polices (`exsurge/nabc/*`, SIL OFL 1.1) au-dessus et au-dessous de la portée ;
+les sauts de ligne peuvent être gloutons ou optimaux. Un GABC invalide affiche
+un message lisible au lieu de planter.
 
-Tests : `sh test/run.sh` (pagination), puis `test/smoke_emulateur.sh` (Xvfb,
-jamais l'affichage de l'utilisateur).
+Tests : `sh test/run.sh` (pagination, moteur, messages d'erreur), puis
+`test/smoke_emulateur.sh` (Xvfb, jamais l'affichage de l'utilisateur). Le
+smoke ouvre le corpus, un GABC hors corpus (`test/extra.gabc`), un GABC à NABC
+et un GABC invalide (`test/invalid.gabc`).
+
 
 ## Licence
 
@@ -53,7 +62,9 @@ est sous MIT.
 2. `exsurge/chant.moon` et les modules Neumes, Markings, Signs construisent la notation.
 3. `exsurge/chant_line.moon` et `exsurge/line_breaking.moon` calculent la mise en page et les portées.
 4. `exsurge/drawing.moon` sérialise le tout en chaîne SVG (QuickSvg, textes, titres, glyphes).
-5. Le plugin ouvre cette chaîne avec MuPDF et l'affiche dans KOReader.
+5. `gabc_font.moon` mesure le texte avec FreeType et la police serif que MuPDF dessine.
+6. `gabc_engine.moon` grave à la largeur de l'écran, pagine entre les lignes de chant et fait rendre chaque tranche par MuPDF.
+7. Le plugin affiche ce rendu dans KOReader.
 
 Sources `.moon` et `.lua` compilés sont fournis côte à côte ; KOReader charge
 les `.lua`. Les classes TypeScript deviennent des tables à métatable via
@@ -72,6 +83,15 @@ constitue le contrat du port** :
 - `bbox = { minX = 0, maxY = 700, height = 900 }` ;
 - enregistrée par `setFont('Fake', 16, {}, { Regular = font })`.
 
+Le rendu par défaut de `exsurge.render_svg(source, width)` utilise cette police
+factice et reste identique à l'oracle (86/86). Le visualiseur, lui, passe
+`opts.font`/`opts.font_dictionary` : des mesures FreeType des quatre fichiers
+`fonts/urw/NimbusRomNo9L-*.cff`. MuPDF ne retient en SVG que les familles
+génériques (`serif`, `sans-serif`, `monospace`) et dessine `serif` avec
+Times-Roman, résolu par KOReader vers Nimbus Roman No9 L ; mesurer une autre
+police (Noto Serif par exemple) ferait chevaucher texte mesuré et texte dessiné.
+
+
 Outils (tous rejouables, le référentiel n'est jamais modifié) :
 
 ```
@@ -83,6 +103,7 @@ tools/ref/refresh.sh [noms…]                    # régénère test/reference/*
 tools/ref/gen-glyphs.mjs                        # régénère exsurge/glyphs.lua depuis dist/esm
 tools/ref/gen-nabc.mjs                          # régénère exsurge/nabc/<font>.lua (OFL)
 test/run.sh                                     # tous les test/*_spec.lua sous luajit
+test/perf.lua                                   # gravure + MuPDF page 1, en ms (émulateur)
 ```
 
 Le corpus contient le GABC par défaut, les cas NABC (police, alignement et

@@ -1,5 +1,5 @@
--- Pagination du visualiseur : découpes entre lignes de chant et repli.
--- Aucun FFI n'est nécessaire ici : gabc_engine charge MuPDF à l'ouverture.
+-- Pagination du visualiseur : bornes des ChantLine fournies par le moteur,
+-- repli par groupes SVG, mesure réelle et messages d'erreur.
 
 Engine = require "gabc_engine"
 Exsurge = require "exsurge"
@@ -10,14 +10,29 @@ here = here\sub 2 if here\sub(1, 1) == "@"
 found = here\match "^(.*)/test/[^/]+$"
 ROOT = found if found
 
-read = (name) ->
-  f = assert io.open ROOT .. "/test/reference/" .. name .. ".svg", "r"
-  svg = f\read "*a"
+read = (path) ->
+  f = assert io.open path, "r"
+  text = f\read "*a"
   f\close!
-  svg
+  text
 
--- (1) Vrai SVG du corpus : frontières au milieu des lignes, pages étanches.
-svg = read "fixture-ad-te-domine-verse-1"
+read_svg = (name) -> read ROOT .. "/test/reference/" .. name .. ".svg"
+
+-- (0) Aucune frontière ne tombe à l'intérieur d'une ligne.
+assert_no_cut = (bounds, lines, label) ->
+  for i, b in ipairs bounds
+    assert b[2] > b[1], "#{label}: page #{i} vide"
+  prev = 0
+  for i, b in ipairs bounds
+    assert b[1] == prev, "#{label}: page #{i} ne commence pas où la précédente finit"
+    prev = b[2]
+  for b in *bounds
+    for line in *lines
+      assert not (b[1] > line.top + 0.001 and b[1] < line.bottom - 0.001),
+        "#{label}: frontière #{b[1]} dans la ligne #{line.top}..#{line.bottom}"
+
+-- (1) Repli par groupes SVG : frontières au milieu des lignes, pages étanches.
+svg = read_svg "fixture-ad-te-domine-verse-1"
 w, h = Engine.parse_size svg
 assert w == 400 and h > 700, "dimensions SVG inattendues: #{w}x#{h}"
 ys = Engine.line_positions svg
@@ -31,7 +46,6 @@ for i, b in ipairs bounds
   assert b[2] > b[1], "page #{i} vide"
   assert b[2] - b[1] <= capacity + 0.001,
     "page #{i} trop haute: #{b[2] - b[1]} > #{capacity}"
-  -- Une frontière ne doit pas passer au milieu d'une portée (à +/- 8 unités).
   for y in *ys
     assert math.abs(b[1] - y) > 8 or b[1] == 0,
       "frontière sur la ligne de chant #{y}"
@@ -45,29 +59,77 @@ assert (piece\find('viewBox="0 0 400 ' .. bounds[1][2] .. '"', 1, true)),
 assert (piece\match "<defs"), "defs perdus"
 assert #Engine.line_positions(piece) == #ys, "contenu des lignes altéré"
 
--- (2) Sans lignes, découpe à la hauteur d'écran ; un trou trop grand est
---     aussi subdivisé (aucune page ne peut dépasser la capacité).
+-- (2) Découpe par les bornes du moteur : une ligne n'est jamais tranchée,
+--     même quand la capacité tombe au milieu d'une portée.
+lines = {
+  { top: 0, bottom: 100 }
+  { top: 115, bottom: 200 }
+  { top: 215, bottom: 300 }
+}
+b2 = Engine.line_page_bounds lines, 300, 180
+close_enough = #b2 == 3 and b2[1][1] == 0 and b2[1][2] == 115 and b2[2][1] == 115 and
+  b2[2][2] == 215 and b2[3][1] == 215 and b2[3][2] == 300
+assert close_enough, "découpe entre lignes incorrecte"
+assert_no_cut b2, lines, "capacité 180"
+-- Capacité plus petite qu'une ligne : la ligne déborde seule, sans être coupée.
+b3 = Engine.line_page_bounds lines, 300, 90
+assert #b3 == 3, "attendu 3 pages (une ligne débordante chacune), obtenu #{#b3}"
+assert_no_cut b3, lines, "capacité 90"
+-- Sans ligne, repli à la hauteur d'écran (aucune page ne dépasse).
 plain = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="1000" ' ..
   'viewBox="0 0 400 1000"><g><g class="Titles"></g></g></svg>'
-b2 = Engine.page_bounds plain, 400, 400, 0
-assert #b2 == 3, "attendu 3 pages sans lignes, obtenu #{#b2}"
-assert ((b2[1][1] == 0 and b2[1][2] == 400 and b2[2][2] == 800 and b2[3][2] == 1000)), "découpe de repli incorrecte"
-one = '<svg width="400" height="1000"><g class="chantLine" ' ..
-  'transform="translate(0,500)"></g></svg>'
-b3 = Engine.page_bounds one, 400, 400, 0
-assert (#b3 == 3 and b3[1][2] == 400 and b3[2][1] == 400),
-  "une ligne isolée doit encore être découpée"
+b4 = Engine.page_bounds plain, 400, 400, 0
+assert #b4 == 3, "attendu 3 pages sans lignes, obtenu #{#b4}"
+assert ((b4[1][1] == 0 and b4[1][2] == 400 and b4[2][2] == 800 and b4[3][2] == 1000)),
+  "découpe de repli incorrecte"
 
--- (3) Le moteur rend lui-même le GABC (le shim qui lisait test/reference a
--- disparu) : le corpus donne le SVG de référence, et une source quelconque
--- est rendue aussi.
-f = assert io.open ROOT .. "/test/corpus/fixture-ad-te-domine-verse-1.gabc", "r"
-source = f\read "*a"
-f\close!
-got = Exsurge.render_svg source, 400
-assert got == svg, "le moteur ne rend pas le SVG de référence"
-ok, err = pcall Exsurge.render_svg, "(c4) a(f) (::)", 400
-assert (ok and (tostring(err)\match "<svg")),
-  "une source quelconque doit être rendue: #{tostring err}"
+-- (3) Le vrai moteur reproduit l'oracle à police factice (400 px).
+source = read ROOT .. "/test/corpus/fixture-ad-te-domine-verse-1.gabc"
+got, got_lines = Exsurge.render_svg source, 400
+assert got == svg, "le moteur ne renvoie pas le SVG de référence"
+assert #got_lines == 8, "attendu 8 bornes de ligne, obtenu #{#got_lines}"
+prev_top = -math.huge
+for line in *got_lines
+  assert line.top >= prev_top, "bornes de ligne non ordonnées"
+  assert line.bottom > line.top, "borne de ligne vide"
+  prev_top = line.top
+
+-- (4) Mise en page à la largeur réelle : les tailles transmises changent le
+--     SVG, et la pagination par bornes ne coupe aucune ligne.
+wide, wide_lines = Exsurge.render_svg source, 800,
+  staff_interval: 10, note_scale: 1, text_size: 20, text_scale: 1
+w2, h2 = Engine.parse_size wide
+assert w2 > 400 and #wide_lines >= 3, "SVG large inattendu: #{w2}x#{h2}, #{#wide_lines} lignes"
+scale = 800 / w2
+cap = (1100 - 60) / scale
+b5 = Engine.line_page_bounds wide_lines, h2, cap
+assert #b5 >= 1 and b5[#b5][2] == h2, "pagination incomplète du SVG large"
+assert_no_cut b5, wide_lines, "SVG large"
+
+-- (5) Un fichier hors corpus s'ouvre désormais (plus de shim).
+extra = read ROOT .. "/test/extra.gabc"
+extra_svg, extra_lines = Exsurge.render_svg extra, 400
+assert (type(extra_svg) == "string" and extra_svg\match "^<svg"), "SVG hors corpus absent"
+assert (extra_svg\match 'class="chantLine"'), "aucune ligne de chant hors corpus"
+assert #extra_lines >= 1, "bornes de ligne absentes hors corpus"
+
+-- (6) GABC invalide : message lisible, pas de plantage.
+invalid = read ROOT .. "/test/invalid.gabc"
+ok, err = pcall Exsurge.render_svg, invalid, 400
+assert not ok, "un GABC invalide doit lever une erreur"
+message = Engine.readable_error err
+assert (message\match "^GABC invalide"), "message invalide peu lisible: #{message}"
+assert (not message\match "%.lua:%d+:"), "chemin interne resté dans le message: #{message}"
+
+-- (7) NABC : le moteur le rend avec sa police, sans erreur ni ERR.
+nabc_source = read ROOT .. "/test/corpus/nabc-only.gabc"
+nabc_svg, nabc_lines = Exsurge.render_svg nabc_source, 400, nabcFont: "gregall"
+assert (type(nabc_svg) == "string" and nabc_svg\match "^<svg"), "SVG NABC absent"
+assert (nabc_svg\find('class="nabc', 1, true)), "aucun NABC dans le SVG"
+assert (not nabc_svg\find("nabcError", 1, true)), "NABC rendu en erreur"
+assert (#nabc_lines >= 1), "bornes de ligne absentes pour le NABC"
+-- un GABC à NABC sans police se rend quand même (sans NABC), sans planter
+ok, plain_svg = pcall Exsurge.render_svg, nabc_source, 400
+assert (ok and type(plain_svg) == "string"), "NABC sans police doit rester rendable"
 
 print "viewer_spec: OK"
