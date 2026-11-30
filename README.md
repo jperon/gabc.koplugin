@@ -32,12 +32,17 @@ nouvelle échelle. La rotation est mémorisée dans `gabc_rotation` et KOReader
 retrouve son mode d'origine à la fermeture.
 
 Le moteur d'exsurge est porté dans `exsurge/` et le visualiseur grave le SVG à
-la largeur réelle de l'écran, avec la mesure FreeType de la police que MuPDF
-dessine pour la famille `serif` (Nimbus Roman No9 L, le Times de KOReader).
-La pagination coupe entre deux lignes de chant à partir des bornes fournies par
-le moteur : aucune portée n'est tranchée en bas de page. Les tailles des notes
-et du texte du dialogue de réglages sont transmises à la gravure
-(`staff_interval` et `text_size`). Le NABC de Gregorio est rendu avec ses
+la largeur utile de l'écran — largeur moins les marges (≈ 3 mm en haut, en bas
+et sur les côtés) —, avec la mesure FreeType de la police que MuPDF dessine
+pour la famille `serif` (Nimbus Roman No9 L, le Times de KOReader). La
+pagination coupe entre deux lignes de chant à partir des bornes fournies par le
+moteur : aucune portée n'est tranchée en bas de page. Les tailles des notes et
+du texte du dialogue de réglages sont transmises à la gravure
+(`staff_interval` et `text_size`) ; le texte lyrique fait ≈ 1,35 fois
+l'interligne de portée, comme dans un livre de chant. Comme MuPDF ignore la
+feuille `<style>` d'un SVG, la taille et la famille de chaque classe de texte
+sont recopiées en attributs sur les éléments `<text>` avant le rendu (sans cela
+les syllabes sortent minuscules). Le NABC de Gregorio est rendu avec ses
 polices (`exsurge/nabc/*`, SIL OFL 1.1) au-dessus et au-dessous de la portée ;
 les sauts de ligne peuvent être gloutons ou optimaux. Un GABC invalide affiche
 un message lisible au lieu de planter.
@@ -45,7 +50,9 @@ un message lisible au lieu de planter.
 Tests : `sh test/run.sh` (pagination, moteur, messages d'erreur), puis
 `test/smoke_emulateur.sh` (Xvfb, jamais l'affichage de l'utilisateur). Le
 smoke ouvre le corpus, un GABC hors corpus (`test/extra.gabc`), un GABC à NABC
-et un GABC invalide (`test/invalid.gabc`).
+et un GABC invalide (`test/invalid.gabc`). Ses captures sont recadrées sur la
+fenêtre de l'émulateur (800×1100) et les ouvertures repartent en rotation 0
+pour refléter ce que voit l'utilisateur.
 
 
 ## Licence

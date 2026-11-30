@@ -138,15 +138,28 @@ portés. `updateMappingsFromSource` et la sérialisation ne sont pas portés
   reçoit `font-family: serif`. MuPDF ne sait pas charger une police nommée
   arbitraire en SVG : Noto Serif obligerait à embarquer la police, ce qui n'est
   pas le chemin retenu.
-- **Tailles.** `gabc_font.BASE_STAFF_INTERVAL = 10` et
-  `BASE_TEXT_SIZE = 20` sont des tailles en dp : `gabc_engine` les passe par
-  `Device.screen:scaleBySize` (≈ 14 et 27 px en 800×1100 dans l'émulateur,
-  10 et 20 en 600×800 ; le facteur suit le plus petit côté). Le lyrique vaut
-  0.9 × la taille de base. `render_svg` applique
-  `setFont(family, text_size * text_scale, …)` puis
-  `setGlyphScaling(staff_interval * note_scale / glyphPunctumWidth)` ; les deux
-  réglages du dialogue sont donc transmis au moteur. Sans ces options, le
+- **Tailles.** `gabc_font.BASE_STAFF_INTERVAL = 12` et
+  `BASE_TEXT_SIZE = 18` sont des tailles en dp : `gabc_engine` les passe par
+  `Device.screen:scaleBySize` (≈ 16 et 24 px en 800×1100 dans l'émulateur, 12 et
+  18 en 600×800 ; le facteur suit le plus petit côté). Le lyrique vaut
+  0.9 × la taille de base, soit ≈ 1,35 fois l'interligne de portée. Attention :
+  exsurge nomme `staffInterval` la moitié de l'écart entre deux lignes ; le
+  moteur divise donc `staff_interval` par deux avant `setGlyphScaling`, sinon
+  les neumes sont deux fois trop gros par rapport au texte.
+  `render_svg` applique `setFont(family, text_size * text_scale, …)` puis
+  `setGlyphScaling(staff_interval * note_scale / (2 * glyphPunctumWidth))` ; les
+  deux réglages du dialogue sont donc transmis au moteur. Sans ces options, le
   rendu par défaut est inchangé (contrat de l'oracle).
+- **Marges et largeur.** Le visualiseur réserve `MARGIN_DP = 15` dp de chaque
+  côté (≈ 20 px dans l'émulateur, soit ≈ 3 mm) ; `gabc_engine.open` grave à
+  `w − 2 × marge` et le visualiseur blitte le tampon de page à `(marge, marge)`,
+  la capacité de pagination étant réduite d'autant en haut et en bas. Le zoom
+  reste 1 : les unités SVG sont des pixels écran.
+- **CSS ignoré par MuPDF.** MuPDF ne lit pas la feuille `<style>` produite par
+  exsurge : chaque `<text>` sort à la taille par défaut, d'où des syllabes
+  minuscules décalées par rapport à la mesure FreeType. `gabc_engine` recopie
+  donc `font-size` et `font-family` de chaque classe CSS sur les éléments
+  `<text>` (`inline_text_styles`) ; le SVG de l'oracle n'est pas modifié.
 - **NABC.** `gabc_engine.render` lit l'en-tête `nabc-lines` et passe
   `nabcFont = "gregall"` à `render_svg` : exsurge ne dessine le NABC que si une
   police est fournie, et le GABC ne nomme pas la sienne (Gregorio la choisit
@@ -173,12 +186,12 @@ portés. `updateMappingsFromSource` et la sérialisation ne sont pas portés
   ordinaire et `i` avance toujours. Les 113 SVG de référence restent inchangés
   (les cas NABC, qui ont un en-tête `nabc-lines` et `%%`, en dépendent).
 - **Mesures de performance** (LuaJIT de l'émulateur, écran 800×1100, réserve
-  60 px donc staff 14 / texte 27, `test/perf.lua`) :
+  60 px, marge 20 px donc gravure 760 px, staff 16 / texte 24, `test/perf.lua`) :
   - `fixture-ad-te-domine-verse-1.gabc` (1 080 octets, le plus long du
-    corpus) : police 4,0 ms, `render_svg` 138,1 ms, ouverture totale 153,6 ms,
-    MuPDF page 1 11,1 ms, SVG 800×1815, 2 pages ;
-  - `fixture-dextera-domini-verse-1.gabc` : `render_svg` 109,1 ms, ouverture
-    109,2 ms, MuPDF page 1 8,4 ms, SVG 800×1483, 2 pages.
+    corpus) : police 6,5 ms, `render_svg` 137,5 ms, ouverture totale 155,4 ms,
+    MuPDF page 1 10,3 ms, SVG 760×710, 1 page ;
+  - `fixture-dextera-domini-verse-1.gabc` : `render_svg` 112,0 ms, ouverture
+    112,1 ms, MuPDF page 1 8,1 ms, SVG 760×621, 1 page.
   Aucun point chaud au-delà du budget de 2 s ; rien n'a été optimisé.
 
 
