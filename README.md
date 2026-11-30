@@ -31,11 +31,10 @@ dans `gabc_note_scale` et `gabc_text_scale` ; **Apply** rouvre le chant à la
 nouvelle échelle. La rotation est mémorisée dans `gabc_rotation` et KOReader
 retrouve son mode d'origine à la fermeture.
 
-Le moteur d'exsurge est encore en cours de portage : tant qu'il n'est pas disponible,
-`exsurge/init.moon` est un shim qui ne sait afficher que les fichiers du corpus
-de test (`test/corpus/<nom>.gabc` → `test/reference/<nom>.svg`) et refuse les
-autres avec « moteur non porté ». Le visualiseur ne parle qu'à
-`gabc_engine.moon`, où ce shim sera remplacé.
+Le moteur d'exsurge est porté : `exsurge/init.moon` rend le GABC lui-même
+(notes, NABC de Gregorio au-dessus et au-dessous de la portée, sauts de ligne
+gloutons ou optimaux) et produit le SVG. Le visualiseur ne parle qu'à
+`gabc_engine.moon`.
 
 Tests : `sh test/run.sh` (pagination), puis `test/smoke_emulateur.sh` (Xvfb,
 jamais l'affichage de l'utilisateur).
@@ -79,16 +78,21 @@ Outils (tous rejouables, le référentiel n'est jamais modifié) :
 tools/fetch-exsurge.sh                         # clone épinglé dans tmp/exsurge (idempotent)
 tools/ref/svg.sh in.gabc width out.svg          # SVG de référence exsurge (nix-shell + node, sans avertissement)
 tools/ref/svg.mjs in.gabc width out.svg         # le même script, appel direct
-tools/ref/extract-corpus.mjs                   # régénère test/corpus depuis tmp/exsurge/test/golden/cases.ts
-tools/ref/refresh.sh                            # régénère test/reference/*.svg (largeur 400)
+tools/ref/extract-corpus.mjs                   # régénère test/corpus et ses options
+tools/ref/refresh.sh [noms…]                    # régénère test/reference/*.svg
 tools/ref/gen-glyphs.mjs                        # régénère exsurge/glyphs.lua depuis dist/esm
+tools/ref/gen-nabc.mjs                          # régénère exsurge/nabc/<font>.lua (OFL)
 test/run.sh                                     # tous les test/*_spec.lua sous luajit
 ```
 
-Le corpus ne contient que du GABC avec les réglages par défaut, sans NABC ni
-option de rendu particulière ; `test/reference/` en est l'attendu SVG, à
-largeur 400. Toute exécution de node sur le corpus est limitée à 30 s par
-fichier. Voir `docs/agents/port.md` pour les décisions de portage détaillées.
+Le corpus contient le GABC par défaut, les cas NABC (police, alignement et
+visibilité) et les cas `*-optimal` (sauts de ligne choisis pour tout le score,
+avec leur largeur, leur lettrine et leurs réglages de contexte). Chaque cas a
+sa largeur et ses options dans `test/corpus/options.lua` (pour le test) et
+`test/corpus/options.tsv` (pour `refresh.sh`, qui les passe à `svg.mjs`) ;
+`test/reference/` en est l'attendu SVG. Toute exécution de node sur le corpus
+est limitée à 30 s par fichier. Voir `docs/agents/port.md` pour les décisions de
+portage détaillées.
 
 Vérification locale complète : `tools/fetch-exsurge.sh`, `tools/ref/refresh.sh`,
 puis `test/run.sh`.

@@ -58,15 +58,16 @@ b3 = Engine.page_bounds one, 400, 400, 0
 assert (#b3 == 3 and b3[1][2] == 400 and b3[2][1] == 400),
   "une ligne isolée doit encore être découpée"
 
--- (3) Le shim provisoire renvoie l'oracle du corpus, et refuse un autre nom.
+-- (3) Le moteur rend lui-même le GABC (le shim qui lisait test/reference a
+-- disparu) : le corpus donne le SVG de référence, et une source quelconque
+-- est rendue aussi.
 f = assert io.open ROOT .. "/test/corpus/fixture-ad-te-domine-verse-1.gabc", "r"
 source = f\read "*a"
 f\close!
-got = Exsurge.render_svg source, 400,
-  {path: ROOT .. "/test/corpus/fixture-ad-te-domine-verse-1.gabc"}
-assert got == svg, "le shim ne renvoie pas le SVG de référence"
-ok, err = pcall Exsurge.render_svg, source, 400, {path: "/tmp/inconnu.gabc"}
-assert not ok and (tostring(err)\match "moteur non port"),
-  "un fichier hors corpus doit être refusé: #{tostring err}"
+got = Exsurge.render_svg source, 400
+assert got == svg, "le moteur ne rend pas le SVG de référence"
+ok, err = pcall Exsurge.render_svg, "(c4) a(f) (::)", 400
+assert (ok and (tostring(err)\match "<svg")),
+  "une source quelconque doit être rendue: #{tostring err}"
 
 print "viewer_spec: OK"

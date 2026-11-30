@@ -51,12 +51,8 @@ assert((#b3 == 3 and b3[1][2] == 400 and b3[2][1] == 400), "une ligne isolée do
 local f = assert(io.open(ROOT .. "/test/corpus/fixture-ad-te-domine-verse-1.gabc", "r"))
 local source = f:read("*a")
 f:close()
-local got = Exsurge.render_svg(source, 400, {
-  path = ROOT .. "/test/corpus/fixture-ad-te-domine-verse-1.gabc"
-})
-assert(got == svg, "le shim ne renvoie pas le SVG de référence")
-local ok, err = pcall(Exsurge.render_svg, source, 400, {
-  path = "/tmp/inconnu.gabc"
-})
-assert(not ok and (tostring(err):match("moteur non port")), "un fichier hors corpus doit être refusé: " .. tostring(tostring(err)))
+local got = Exsurge.render_svg(source, 400)
+assert(got == svg, "le moteur ne rend pas le SVG de référence")
+local ok, err = pcall(Exsurge.render_svg, "(c4) a(f) (::)", 400)
+assert((ok and (tostring(err):match("<svg"))), "une source quelconque doit être rendue: " .. tostring(tostring(err)))
 return print("viewer_spec: OK")

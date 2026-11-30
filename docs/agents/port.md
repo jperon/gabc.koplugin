@@ -25,13 +25,19 @@ modules. Rien ici ne doit être rediscuté sauf demande explicite.
   `40a2f0188c3fcec956c5e74916899068df1b0f35` (v2.8.7). Seul du code MIT entre
   dans le dépôt. `LICENSE` conserve la mention originale et ajoute les
   contributeurs et ce port.
-- **Hors périmètre.** NABC (`src/Exsurge.Nabc.ts`, `src/nabc/*`, polices OFL) ;
-  stratégies de mesure DOM/Canvas (fontkit réel, opentype.js, DOM `getBBox`,
-  canvas) ; options de rendu particulières (canvas, svg-measured, opentype,
-  tree, editable, insertion-cursor, async, paginated, id-prefix, scoped, zoom,
-  edits, largeur autre que 400, drop cap, hooks de contexte/score). Aucun
-  fichier OFL n'est committé : le clone amont dans `tmp/` est ignoré et ses
-  polices/fonts ne sont pas copiées dans le port.
+- **NABC et OFL.** `src/Exsurge.Nabc.ts` et `src/nabc/*` sont portés :
+  `exsurge/nabc.moon` pour l'analyse et la mise en page, et les données de
+  `src/nabc/*` converties en `exsurge/nabc/<font>.lua` par
+  `tools/ref/gen-nabc.mjs`. Ces données sont sous SIL OFL 1.1 (texte intégral
+  dans `LICENSE-OFL.txt`, copyrights des polices en tête de chaque fichier) ;
+  le reste du dépôt reste sous MIT. Les noms de police sont ceux de Gregorio :
+  les fichiers générés ne sont pas renommés.
+- **Hors périmètre.** Stratégies de mesure DOM/Canvas (fontkit réel,
+  opentype.js, DOM `getBBox`, canvas) ; options de rendu particulières (canvas,
+  svg-measured, opentype, tree, editable, insertion-cursor, async, paginated,
+  id-prefix, scoped, zoom, edits, hooks de contexte/score). Le corpus porte
+  seulement les options que le port implémente : largeur, lettrine, relayout,
+  NABC, saut de ligne optimal, réglages de contexte utilisés par les cas.
 - **Style : jamais `class`.** Les classes TypeScript deviennent des tables à
   métatable construites par `exsurge/oop.moon` :
   `extend(base, methods)` → table de classe avec `__index`, `new` appelant
@@ -42,11 +48,12 @@ modules. Rien ici ne doit être rediscuté sauf demande explicite.
 
 ```
 tools/fetch-exsurge.sh                  # clone idempotent, épinglé, dans tmp/exsurge
-tools/ref/svg.mjs in.gabc width out.svg # oracle Node (NODE_NO_WARNINGS=1 conseillé)
-tools/ref/svg.sh in.gabc width out.svg  # lanceur nix-shell, avertissements silencieux
-tools/ref/extract-corpus.mjs            # régénère test/corpus (84 cas + 2 fixtures)
-tools/ref/refresh.sh                    # régénère test/reference/*.svg à 400
+tools/ref/svg.mjs in.gabc width out.svg [options] # oracle Node (JSON des options)
+tools/ref/svg.sh in.gabc width out.svg [options]  # lanceur nix-shell, silencieux
+tools/ref/extract-corpus.mjs            # régénère test/corpus et options.{lua,tsv}
+tools/ref/refresh.sh [noms…]            # régénère test/reference/*.svg
 tools/ref/gen-glyphs.mjs                # régénère exsurge/glyphs.lua (82 glyphes)
+tools/ref/gen-nabc.mjs                  # régénère exsurge/nabc/<font>.lua (OFL)
 moonc <fichier>.moon                    # produit le .lua à côté (comme score.koplugin)
 test/run.sh                             # tous les test/*_spec.lua sous luajit
 ```
@@ -57,13 +64,16 @@ courant ; les chemins des outils sont calculés depuis le script.
 
 ## Corpus
 
-`test/corpus` contient 86 fichiers : les cas de `test/golden/cases.ts` qui ne
-sont que du GABC avec réglages par défaut, plus les deux GABC de
-`test/fixtures`. Sur 219 cas amont, 84 sont retenus et 135 écartés (1 NABC,
-le reste pour une option de rendu : drop cap, largeur, stratégie, hooks,
-outputs, zoom, etc.). `tools/ref/extract-corpus.mjs` imprime le détail des
+`test/corpus` contient 113 fichiers : 84 cas de `test/golden/cases.ts` en GABC
+par défaut, les deux GABC de `test/fixtures`, les 10 cas NABC et les 17 cas
+`*-optimal` que le port sait rendre. Sur 219 cas amont, les autres sont
+écartés pour une option non portée (stratégie, hooks, sorties, pagination,
+zoom, etc.) ou parce que leur `setupContext`/`setupScore` demande autre chose
+que les réglages connus ; `tools/ref/extract-corpus.mjs` imprime le détail des
 raisons et supprime les fichiers devenus obsolètes. Les en-têtes GABC avant
-`%%` sont conservés tels quels.
+`%%` sont conservés tels quels. Chaque cas a une ligne dans
+`test/corpus/options.lua` et `options.tsv` (largeur 400 et aucune option par
+défaut) ; `svg.mjs` reçoit le JSON de la ligne `options.tsv` comme 4e argument.
 
 ## Modules TS → Moon prévus
 
@@ -98,10 +108,13 @@ Tailles : `wc -l src/*.ts` à `40a2f01` (hors `index.ts`, point d'entrée).
 ## État
 
 Le port est complet pour le rendu : `sh test/run.sh` passe, et `test/svg_spec`
-compare les 86 SVG du corpus au caractère près — **86/86 identiques**. L'API
-`gabc.render_svg(source, width, opts)` est exposée par `exsurge/init.moon`.
-NABC lève « NABC non porté » ; `LineBreaking` n'a que le mode « greedy » et
-`updateMappingsFromSource`/la sérialisation ne sont pas portés (hors rendu).
+compare les 113 SVG du corpus au caractère près — **113/113 identiques**.
+L'API `gabc.render_svg(source, width, opts)` est exposée par
+`exsurge/init.moon` ; `opts` reprend les options de `svg.mjs` (police NABC,
+`lineBreaking = "optimal"`, largeur, lettrine, relayout, réglages de contexte).
+NABC, ses trois polices et le saut de ligne optimal de `LineBreaking.ts` sont
+portés. `updateMappingsFromSource` et la sérialisation ne sont pas portés
+(hors rendu).
 
 ### Pièges rencontrés (à garder en tête)
 
@@ -121,4 +134,16 @@ NABC lève « NABC non porté » ; `LineBreaking` n'a que le mode « greedy » e
   `jscbrt`) et chaînes UTF-16 : passer par `exsurge/js.moon` et
   `exsurge/regex.moon`, jamais par les opérateurs Lua bruts quand le résultat
   est sérialisé.
+- **`continue` dans un `while` avec incrément en fin de corps.** MoonScript
+  saute le reste du corps, donc aussi `i += 1` : la boucle tourne sans fin. Vu
+  dans `findHeaderEnd` (`%%`) et `fitLineEnds` ; incrémenter *avant* le
+  `continue`, ou supprimer le `continue`.
+- **`var` JS hissé, local MoonScript par bloc.** Un `var x;` dans une boucle
+  n'est pas remis à `nil` à chaque tour, contrairement à un `x = nil` dans le
+  corps ; `firstOnLine` de `ChantLine.buildFromChantNotationIndex` en dépend
+  (largeur des lignes de texte supplémentaires). Déclarer ces variables avant
+  la boucle.
+- **Portée conditionnelle des locales.** Une variable affectée seulement dans
+  une branche (`badness`, `rightEdge`) est locale à cette branche ; la déclarer
+  avant le `if`, sinon la lecture suivante est `nil`.
 
