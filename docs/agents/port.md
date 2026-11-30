@@ -94,3 +94,31 @@ Tailles : `wc -l src/*.ts` à `40a2f01` (hors `index.ts`, point d'entrée).
 `exsurge/glyphs.lua` est généré : il contient `svgSrc`, `paths`, `bounds`,
 `origin` et `align` pour les 82 glyphes ; les fonctions comme
 `porrectusSwash`/`porrectusSwashWidth` seront ajoutées à la main, pas générées.
+
+## État
+
+Le port est complet pour le rendu : `sh test/run.sh` passe, et `test/svg_spec`
+compare les 86 SVG du corpus au caractère près — **86/86 identiques**. L'API
+`gabc.render_svg(source, width, opts)` est exposée par `exsurge/init.moon`.
+NABC lève « NABC non porté » ; `LineBreaking` n'a que le mode « greedy » et
+`updateMappingsFromSource`/la sérialisation ne sont pas portés (hors rendu).
+
+### Pièges rencontrés (à garder en tête)
+
+- **Véracité JS sur les nombres.** `0` est faux en JS mais vrai en Lua. Tout
+  `if x then` dont `x` peut être un nombre (compteur retourné par
+  `positionEpisemata`, `porrectusNoteDiff`, `leftPoint`/`rightPoint`) doit
+  passer par `js.truthy`. Trois familles de bugs venaient de là :
+  `HorizontalEpisema.performLayout` prenait la branche porrectus quand
+  `porrectusNoteDiff` valait `0` (largeur 6.25 au lieu de 15), les épisémas de
+  clivis étaient posées au-dessus au lieu d'en dessous, et
+  `centerDividers` centrait une barre avec `rightPoint = 0`.
+- **Tableaux JS et `nil`.** `arr.push(undefined)` crée un emplacement ; en Lua,
+  affecter `nil` ne l'ajoute pas. `toJustify` doit contenir un emplacement
+  (`false`) quand `this.custos` est absent, sinon la justification divise
+  l'espace par le mauvais nombre d'éléments.
+- **Sémantique JS numérique** (`numstr`, `tofixed`, `jsmod`, `jsround`,
+  `jscbrt`) et chaînes UTF-16 : passer par `exsurge/js.moon` et
+  `exsurge/regex.moon`, jamais par les opérateurs Lua bruts quand le résultat
+  est sérialisé.
+
