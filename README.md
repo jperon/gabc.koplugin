@@ -43,8 +43,10 @@ jamais l'affichage de l'utilisateur).
 ## Licence
 
 MIT, voir [`LICENSE`](LICENSE) : copyright exsurge conservé intégralement, avec
-les mentions des contributeurs et de ce port. Aucun fichier sous OFL (NABC,
-polices) n'entre dans ce dépôt.
+les mentions des contributeurs et de ce port. Les données de glyphes NABC
+(`exsurge/nabc/*`) sont sous SIL OFL 1.1, voir [`LICENSE-OFL.txt`](LICENSE-OFL.txt)
+(texte intégral repris de l'amont, avec les copyrights des polices) ; le reste
+est sous MIT.
 
 ## Architecture prévue
 
