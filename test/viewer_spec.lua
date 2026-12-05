@@ -158,4 +158,77 @@ assert((Engine.initial_style("%%\ninitial-style: 0;\n" .. plain) == 1), "initial
 local svg_default = Exsurge.render_svg(plain, 400, opts_for(plain))
 local svg_none = Exsurge.render_svg(none, 400, opts_for(none))
 assert((svg_default:find('class="dropCap"', 1, true) and not svg_none:find('class="dropCap"', 1, true)), "lettrine : présente par défaut, absente avec initial-style: 0")
+local stub
+stub = function(name, value)
+  package.loaded[name] = value
+end
+stub("ffi/blitbuffer", { })
+stub("device", {
+  screen = { },
+  hasKaleidoWfm = function()
+    return false
+  end,
+  hasKeys = function()
+    return false
+  end,
+  isTouchDevice = function()
+    return false
+  end
+})
+stub("ui/font", { })
+stub("ui/geometry", {
+  new = function(d)
+    return d
+  end
+})
+stub("ui/gesturerange", {
+  new = function()
+    return { }
+  end
+})
+stub("ui/widget/iconwidget", { })
+stub("ui/widget/infomessage", { })
+stub("ui/widget/container/inputcontainer", {
+  extend = function(fields)
+    return fields
+  end
+})
+stub("ui/rendertext", { })
+stub("ui/uimanager", {
+  setDirty = function() end,
+  close = function() end
+})
+stub("gabc_settings", { })
+stub("gettext", function(s)
+  return s
+end)
+local Viewer = require("gabc_viewer")
+local viewer = Viewer
+viewer.error = "GABC invalide"
+viewer.w = 800
+viewer.h = 1100
+viewer.pages = 0
+viewer.footer_visible = false
+local closed = 0
+local reopened = 0
+viewer.onClose = function()
+  closed = closed + 1
+end
+viewer.reopen = function()
+  reopened = reopened + 1
+end
+viewer:onTap(nil, {
+  pos = {
+    x = 400,
+    y = 20
+  }
+})
+assert(closed == 1 and reopened == 0, "tap en haut en erreur doit fermer (closed=" .. tostring(closed) .. ", reopened=" .. tostring(reopened) .. ")")
+viewer:onTap(nil, {
+  pos = {
+    x = 400,
+    y = 500
+  }
+})
+assert(closed == 1 and reopened == 1, "tap au milieu en erreur doit relancer (closed=" .. tostring(closed) .. ", reopened=" .. tostring(reopened) .. ")")
 return print("viewer_spec: OK")

@@ -172,4 +172,45 @@ assert (svg_default\find('class="dropCap"', 1, true) and
   not svg_none\find('class="dropCap"', 1, true)),
   "lettrine : présente par défaut, absente avec initial-style: 0"
 
+-- (10) En état d'erreur, le haut de l'écran ferme le visualiseur : sans
+--      touche Retour, c'est la seule issue. Ailleurs, le tap relance l'ouverture.
+--      Le visualiseur est chargé avec des dépendances factices (pas d'écran).
+stub = (name, value) -> package.loaded[name] = value
+stub "ffi/blitbuffer", {}
+stub "device", {
+  screen: {}
+  hasKaleidoWfm: -> false
+  hasKeys: -> false
+  isTouchDevice: -> false
+}
+stub "ui/font", {}
+stub "ui/geometry", {new: (d) -> d}
+stub "ui/gesturerange", {new: -> {}}
+stub "ui/widget/iconwidget", {}
+stub "ui/widget/infomessage", {}
+stub "ui/widget/container/inputcontainer", {extend: (fields) -> fields}
+stub "ui/rendertext", {}
+stub "ui/uimanager", {setDirty: ->, close: ->}
+stub "gabc_settings", {}
+stub "gettext", (s) -> s
+
+Viewer = require "gabc_viewer"
+viewer = Viewer
+viewer.error = "GABC invalide"
+viewer.w = 800
+viewer.h = 1100
+viewer.pages = 0
+viewer.footer_visible = false
+closed = 0
+reopened = 0
+viewer.onClose = -> closed += 1
+viewer.reopen = -> reopened += 1
+
+viewer\onTap nil, {pos: {x: 400, y: 20}}
+assert closed == 1 and reopened == 0,
+  "tap en haut en erreur doit fermer (closed=#{closed}, reopened=#{reopened})"
+viewer\onTap nil, {pos: {x: 400, y: 500}}
+assert closed == 1 and reopened == 1,
+  "tap au milieu en erreur doit relancer (closed=#{closed}, reopened=#{reopened})"
+
 print "viewer_spec: OK"
