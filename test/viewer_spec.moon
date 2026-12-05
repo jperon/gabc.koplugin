@@ -178,13 +178,21 @@ assert (svg_default\find('class="dropCap"', 1, true) and
   not svg_none\find('class="dropCap"', 1, true)),
   "lettrine : présente par défaut, absente avec initial-style: 0"
 
--- (10) En état d'erreur, le haut de l'écran ferme le visualiseur : sans
---      touche Retour, c'est la seule issue. Ailleurs, le tap relance l'ouverture.
---      Le visualiseur est chargé avec des dépendances factices (pas d'écran).
+-- (10) Le haut de l'écran ouvre le menu à onglets, y compris en état d'erreur :
+--      sans touche Retour, c'est la seule issue. Ailleurs en erreur, le tap
+--      relance l'ouverture. Le visualiseur est chargé avec des dépendances
+--      factices (pas d'écran).
 stub = (name, value) -> package.loaded[name] = value
+shown = 0
 stub "ffi/blitbuffer", {}
 stub "device", {
-  screen: {}
+  screen: {
+    getSize: -> {w: 800, h: 1100}
+    getWidth: -> 800
+    getHeight: -> 1100
+    scaleBySize: (n) -> n
+    getRotationMode: -> 0
+  }
   hasKaleidoWfm: -> false
   hasKeys: -> false
   isTouchDevice: -> false
@@ -195,28 +203,45 @@ stub "ui/gesturerange", {new: -> {}}
 stub "ui/widget/iconwidget", {}
 stub "ui/widget/infomessage", {}
 stub "ui/widget/container/inputcontainer", {extend: (fields) -> fields}
+stub "ui/widget/container/centercontainer", {new: (d) -> d}
+stub "ui/widget/touchmenu", {new: (d) -> d}
 stub "ui/rendertext", {}
-stub "ui/uimanager", {setDirty: ->, close: ->}
+stub "ui/uimanager", {setDirty: ->, close: ->, show: -> shown += 1}
 stub "gabc_settings", {}
 stub "gettext", (s) -> s
 
 Viewer = require "gabc_viewer"
 viewer = Viewer
-viewer.error = "GABC invalide"
 viewer.w = 800
 viewer.h = 1100
-viewer.pages = 0
+viewer.pages = 2
 viewer.footer_visible = false
+viewer.error = nil
+viewer.top_menu = nil
+viewer.top_menu_container = nil
+viewer.parent_ui = {menu: {tab_item_table: {{id: "main", text: "Main"}}}}
 closed = 0
 reopened = 0
 viewer.onClose = -> closed += 1
 viewer.reopen = -> reopened += 1
 
+-- Hors erreur, le tap en haut ouvre le menu (3 onglets) sans fermer la vue.
 viewer\onTap nil, {pos: {x: 400, y: 20}}
-assert closed == 1 and reopened == 0,
-  "tap en haut en erreur doit fermer (closed=#{closed}, reopened=#{reopened})"
+tabs = viewer.top_menu and viewer.top_menu.tab_item_table or {}
+assert shown == 1 and closed == 0 and #tabs == 3 and
+  tabs[1].icon == "appbar.settings" and tabs[2].icon == "appbar.filebrowser" and
+  tabs[3].id == "main",
+  "tap en haut doit ouvrir le menu à 3 onglets, pas fermer (shown=#{shown}, closed=#{closed}, tabs=#{#tabs})"
+
+-- En erreur, le haut ouvre aussi le menu ; ailleurs, on relance l'ouverture.
+viewer.top_menu = nil
+viewer.top_menu_container = nil
+viewer.error = "GABC invalide"
+viewer\onTap nil, {pos: {x: 400, y: 20}}
+assert shown == 2 and closed == 0 and reopened == 0 and viewer.top_menu != nil,
+  "tap en haut en erreur doit ouvrir le menu (shown=#{shown}, closed=#{closed}, reopened=#{reopened})"
 viewer\onTap nil, {pos: {x: 400, y: 500}}
-assert closed == 1 and reopened == 1,
+assert reopened == 1 and shown == 2 and closed == 0,
   "tap au milieu en erreur doit relancer (closed=#{closed}, reopened=#{reopened})"
 
 -- (11) NABC sans en-tête : on ajoute nabc-lines: 1; et la police, sans toucher

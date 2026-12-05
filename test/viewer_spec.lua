@@ -166,9 +166,29 @@ local stub
 stub = function(name, value)
   package.loaded[name] = value
 end
+local shown = 0
 stub("ffi/blitbuffer", { })
 stub("device", {
-  screen = { },
+  screen = {
+    getSize = function()
+      return {
+        w = 800,
+        h = 1100
+      }
+    end,
+    getWidth = function()
+      return 800
+    end,
+    getHeight = function()
+      return 1100
+    end,
+    scaleBySize = function(n)
+      return n
+    end,
+    getRotationMode = function()
+      return 0
+    end
+  },
   hasKaleidoWfm = function()
     return false
   end,
@@ -197,10 +217,23 @@ stub("ui/widget/container/inputcontainer", {
     return fields
   end
 })
+stub("ui/widget/container/centercontainer", {
+  new = function(d)
+    return d
+  end
+})
+stub("ui/widget/touchmenu", {
+  new = function(d)
+    return d
+  end
+})
 stub("ui/rendertext", { })
 stub("ui/uimanager", {
   setDirty = function() end,
-  close = function() end
+  close = function() end,
+  show = function()
+    shown = shown + 1
+  end
 })
 stub("gabc_settings", { })
 stub("gettext", function(s)
@@ -208,11 +241,23 @@ stub("gettext", function(s)
 end)
 local Viewer = require("gabc_viewer")
 local viewer = Viewer
-viewer.error = "GABC invalide"
 viewer.w = 800
 viewer.h = 1100
-viewer.pages = 0
+viewer.pages = 2
 viewer.footer_visible = false
+viewer.error = nil
+viewer.top_menu = nil
+viewer.top_menu_container = nil
+viewer.parent_ui = {
+  menu = {
+    tab_item_table = {
+      {
+        id = "main",
+        text = "Main"
+      }
+    }
+  }
+}
 local closed = 0
 local reopened = 0
 viewer.onClose = function()
@@ -227,14 +272,25 @@ viewer:onTap(nil, {
     y = 20
   }
 })
-assert(closed == 1 and reopened == 0, "tap en haut en erreur doit fermer (closed=" .. tostring(closed) .. ", reopened=" .. tostring(reopened) .. ")")
+local tabs = viewer.top_menu and viewer.top_menu.tab_item_table or { }
+assert(shown == 1 and closed == 0 and #tabs == 3 and tabs[1].icon == "appbar.settings" and tabs[2].icon == "appbar.filebrowser" and tabs[3].id == "main", "tap en haut doit ouvrir le menu à 3 onglets, pas fermer (shown=" .. tostring(shown) .. ", closed=" .. tostring(closed) .. ", tabs=" .. tostring(#tabs) .. ")")
+viewer.top_menu = nil
+viewer.top_menu_container = nil
+viewer.error = "GABC invalide"
+viewer:onTap(nil, {
+  pos = {
+    x = 400,
+    y = 20
+  }
+})
+assert(shown == 2 and closed == 0 and reopened == 0 and viewer.top_menu ~= nil, "tap en haut en erreur doit ouvrir le menu (shown=" .. tostring(shown) .. ", closed=" .. tostring(closed) .. ", reopened=" .. tostring(reopened) .. ")")
 viewer:onTap(nil, {
   pos = {
     x = 400,
     y = 500
   }
 })
-assert(closed == 1 and reopened == 1, "tap au milieu en erreur doit relancer (closed=" .. tostring(closed) .. ", reopened=" .. tostring(reopened) .. ")")
+assert(reopened == 1 and shown == 2 and closed == 0, "tap au milieu en erreur doit relancer (closed=" .. tostring(closed) .. ", reopened=" .. tostring(reopened) .. ")")
 local offertoire = read(ROOT .. "/test/offertoire-ad-te-domine.gabc")
 local prefix = "nabc-lines: 1;\n"
 local fixed, added = Engine.with_nabc_header(offertoire)
