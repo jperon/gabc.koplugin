@@ -1,6 +1,9 @@
 -- Pagination du visualiseur : bornes des ChantLine fournies par le moteur,
 -- repli par groupes SVG, mesure réelle et messages d'erreur.
 
+-- Gettext factice identité : les messages du moteur sont comparés tels quels.
+package.loaded["gettext"] = (s) -> s
+
 Engine = require "gabc_engine"
 Exsurge = require "exsurge"
 
@@ -116,11 +119,11 @@ assert #extra_lines >= 1, "bornes de ligne absentes hors corpus"
 -- (6) GABC invalide : refusé par le chemin du plugin (render appelle
 --     has_note_group), message lisible et traduit, sans trace interne.
 invalid = read ROOT .. "/test/invalid.gabc"
-ok, err = pcall ->
-  svg, _, render_err = Engine.render invalid, 400
-  error render_err, 0 unless svg
-assert not ok, "un GABC invalide doit lever une erreur"
-message = Engine.readable_error err
+svg, invalid_lines, render_err = Engine.render invalid, 400
+assert svg == nil, "un GABC invalide ne doit pas être gravé"
+assert render_err == "GABC invalide : aucune note dans le GABC",
+  "message de refus inattendu: #{render_err}"
+message = Engine.readable_error render_err
 assert (message\match "^GABC invalide"), "message invalide peu lisible: #{message}"
 assert (not message\match "%.lua:%d+:"), "chemin interne resté dans le message: #{message}"
 

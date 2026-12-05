@@ -1,3 +1,6 @@
+package.loaded["gettext"] = function(s)
+  return s
+end
 local Engine = require("gabc_engine")
 local Exsurge = require("exsurge")
 local ROOT = "."
@@ -118,15 +121,11 @@ assert((type(extra_svg) == "string" and extra_svg:match("^<svg")), "SVG hors cor
 assert((extra_svg:match('class="chantLine"')), "aucune ligne de chant hors corpus")
 assert(#extra_lines >= 1, "bornes de ligne absentes hors corpus")
 local invalid = read(ROOT .. "/test/invalid.gabc")
-local ok, err = pcall(function()
-  local _, render_err
-  svg, _, render_err = Engine.render(invalid, 400)
-  if not (svg) then
-    return error(render_err, 0)
-  end
-end)
-assert(not ok, "un GABC invalide doit lever une erreur")
-local message = Engine.readable_error(err)
+local invalid_lines, render_err
+svg, invalid_lines, render_err = Engine.render(invalid, 400)
+assert(svg == nil, "un GABC invalide ne doit pas être gravé")
+assert(render_err == "GABC invalide : aucune note dans le GABC", "message de refus inattendu: " .. tostring(render_err))
+local message = Engine.readable_error(render_err)
 assert((message:match("^GABC invalide")), "message invalide peu lisible: " .. tostring(message))
 assert((not message:match("%.lua:%d+:")), "chemin interne resté dans le message: " .. tostring(message))
 local nabc_source = read(ROOT .. "/test/corpus/nabc-only.gabc")
@@ -137,8 +136,7 @@ assert((type(nabc_svg) == "string" and nabc_svg:match("^<svg")), "SVG NABC absen
 assert((nabc_svg:find('class="nabc', 1, true)), "aucun NABC dans le SVG")
 assert((not nabc_svg:find("nabcError", 1, true)), "NABC rendu en erreur")
 assert((#nabc_lines >= 1), "bornes de ligne absentes pour le NABC")
-local plain_svg
-ok, plain_svg = pcall(Exsurge.render_svg, nabc_source, 400)
+local ok, plain_svg = pcall(Exsurge.render_svg, nabc_source, 400)
 assert((ok and type(plain_svg) == "string"), "NABC sans police doit rester rendable")
 local styled = '<svg><style>svg.Exsurge .lyric{fill:#000;font-family:serif;' .. 'font-size:24.3px;font-kerning:normal}svg.Exsurge .title{fill:#000;' .. 'font-family:serif;font-size:40.5px}</style>' .. '<text class="lyric" x="0" style="">AL</text>' .. '<text class="title" x="0">T</text>' .. '<text class="lyric" x="0" font-size="10">déjà</text></svg>'
 local inlined = Engine.inline_text_styles(styled, "serif")
