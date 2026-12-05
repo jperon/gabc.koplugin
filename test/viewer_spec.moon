@@ -151,4 +151,25 @@ assert (inlined\find(
 assert (inlined\find('<text class="lyric" x="0" font-size="10">', 1, true)),
   "une taille explicite a été écrasée"
 
+-- (9) Lettrine selon initial-style de l'en-tête GABC : 0 = aucune, 1 =
+--     défaut (en-tête absent ou valeur inconnue), 2 = deux lignes.
+--     Ce qui suit %% est le corps : un initial-style là-bas est ignoré.
+plain = read ROOT .. "/test/corpus/no-drop-cap.gabc"
+headed = (value) -> "initial-style: #{value};\n%%\n" .. plain
+opts_for = (source) ->
+  n = Engine.initial_style source
+  { useDropCap: n != 0, dropCapLines: n }
+none = headed 0
+assert (Engine.initial_style(plain) == 1 and Engine.initial_style(none) == 0 and
+  Engine.initial_style(headed 1) == 1 and Engine.initial_style(headed 2) == 2 and
+  Engine.initial_style(headed 9) == 1),
+  "initial_style: en-tête 0/1/2, absence et valeur inconnue"
+assert (Engine.initial_style("%%\ninitial-style: 0;\n" .. plain) == 1),
+  "initial_style: le corps après %% ne doit pas être lu"
+svg_default = Exsurge.render_svg plain, 400, opts_for plain
+svg_none = Exsurge.render_svg none, 400, opts_for none
+assert (svg_default\find('class="dropCap"', 1, true) and
+  not svg_none\find('class="dropCap"', 1, true)),
+  "lettrine : présente par défaut, absente avec initial-style: 0"
+
 print "viewer_spec: OK"
