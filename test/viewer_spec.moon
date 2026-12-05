@@ -113,9 +113,12 @@ assert (type(extra_svg) == "string" and extra_svg\match "^<svg"), "SVG hors corp
 assert (extra_svg\match 'class="chantLine"'), "aucune ligne de chant hors corpus"
 assert #extra_lines >= 1, "bornes de ligne absentes hors corpus"
 
--- (6) GABC invalide : message lisible, pas de plantage.
+-- (6) GABC invalide : refusé par le chemin du plugin (render appelle
+--     has_note_group), message lisible et traduit, sans trace interne.
 invalid = read ROOT .. "/test/invalid.gabc"
-ok, err = pcall Exsurge.render_svg, invalid, 400
+ok, err = pcall ->
+  svg, _, render_err = Engine.render invalid, 400
+  error render_err, 0 unless svg
 assert not ok, "un GABC invalide doit lever une erreur"
 message = Engine.readable_error err
 assert (message\match "^GABC invalide"), "message invalide peu lisible: #{message}"

@@ -118,7 +118,13 @@ assert((type(extra_svg) == "string" and extra_svg:match("^<svg")), "SVG hors cor
 assert((extra_svg:match('class="chantLine"')), "aucune ligne de chant hors corpus")
 assert(#extra_lines >= 1, "bornes de ligne absentes hors corpus")
 local invalid = read(ROOT .. "/test/invalid.gabc")
-local ok, err = pcall(Exsurge.render_svg, invalid, 400)
+local ok, err = pcall(function()
+  local _, render_err
+  svg, _, render_err = Engine.render(invalid, 400)
+  if not (svg) then
+    return error(render_err, 0)
+  end
+end)
 assert(not ok, "un GABC invalide doit lever une erreur")
 local message = Engine.readable_error(err)
 assert((message:match("^GABC invalide")), "message invalide peu lisible: " .. tostring(message))
