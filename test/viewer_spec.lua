@@ -23,6 +23,10 @@ local read_svg
 read_svg = function(name)
   return read(ROOT .. "/test/reference/" .. name .. ".svg")
 end
+local stub
+stub = function(name, value)
+  package.loaded[name] = value
+end
 local assert_no_cut
 assert_no_cut = function(bounds, lines, label)
   for i, b in ipairs(bounds) do
@@ -162,10 +166,74 @@ assert((Engine.initial_style("%%\ninitial-style: 0;\n" .. plain) == 1), "initial
 local svg_default = Exsurge.render_svg(plain, 400, opts_for(plain))
 local svg_none = Exsurge.render_svg(none, 400, opts_for(none))
 assert((svg_default:find('class="dropCap"', 1, true) and not svg_none:find('class="dropCap"', 1, true)), "lettrine : présente par défaut, absente avec initial-style: 0")
-local stub
-stub = function(name, value)
-  package.loaded[name] = value
+local values = { }
+_G.G_reader_settings = {
+  readSetting = function(_, key)
+    return values[key]
+  end,
+  saveSetting = function(_, key, value)
+    values[key] = value
+  end,
+  flush = function() end
+}
+local _list_0 = {
+  "ffi/blitbuffer",
+  "ui/widget/buttontable",
+  "ui/widget/container/centercontainer",
+  "device",
+  "ui/font",
+  "ui/widget/container/framecontainer",
+  "ui/geometry",
+  "ui/gesturerange",
+  "ui/widget/horizontalgroup",
+  "ui/widget/container/movablecontainer",
+  "ui/widget/numberpickerwidget",
+  "ui/size",
+  "ui/widget/textwidget",
+  "ui/widget/titlebar",
+  "ui/uimanager",
+  "ui/widget/verticalgroup",
+  "ui/widget/container/widgetcontainer"
+}
+for _index_0 = 1, #_list_0 do
+  local name = _list_0[_index_0]
+  stub(name, {
+    screen = { }
+  })
 end
+stub("ui/widget/focusmanager", {
+  extend = function()
+    return { }
+  end
+})
+local spin_opts = nil
+stub("ui/widget/spinwidget", {
+  new = function(_, opts)
+    spin_opts = opts
+    return {
+      value = opts.value
+    }
+  end
+})
+stub("ui/uimanager", {
+  show = function() end
+})
+package.loaded["gabc_settings"] = nil
+local RealSettings = require("gabc_settings")
+assert(RealSettings.NABC_KEY == "gabc_nabc_scale", "clé NABC inattendue")
+assert(RealSettings.min_for(RealSettings.NABC_KEY) == 50 and RealSettings.max_for(RealSettings.NABC_KEY) == 200, "bornes NABC inattendues")
+assert(RealSettings.get_nabc() == 100, "taille NABC par défaut != 100 %")
+local applied = nil
+RealSettings.show_nabc_dialog(function(nabc)
+  applied = nabc
+end)
+assert(spin_opts and spin_opts.value_min == 50 and spin_opts.value_max == 200 and spin_opts.value_step ~= RealSettings.STEP and spin_opts.unit == "%", "dialogue NABC mal configuré")
+spin_opts.callback({
+  value = 150
+})
+assert(RealSettings.get_nabc() == 150 and applied == 150, "le dialogue NABC n'a pas enregistré 150 %")
+assert(RealSettings.save(RealSettings.NABC_KEY, 999) == 200 and RealSettings.save(RealSettings.NABC_KEY, 1) == 50, "bornes NABC non appliquées")
+RealSettings.save(RealSettings.NABC_KEY, 100)
 local shown = 0
 stub("ffi/blitbuffer", { })
 stub("device", {
@@ -235,7 +303,18 @@ stub("ui/uimanager", {
     shown = shown + 1
   end
 })
-stub("gabc_settings", { })
+stub("gabc_settings", {
+  NABC_KEY = "gabc_nabc_scale",
+  get = function()
+    return 100
+  end,
+  show_nabc_dialog = function(on_apply)
+    on_apply(150)
+    return {
+      value = 150
+    }
+  end
+})
 stub("gettext", function(s)
   return s
 end)
@@ -265,6 +344,7 @@ viewer.onClose = function()
 end
 viewer.reopen = function()
   reopened = reopened + 1
+  return Engine.set_sizes((viewer.note_scale or 100) / 100, (viewer.text_scale or 100) / 100, (viewer.nabc_scale or 100) / 100)
 end
 viewer:onTap(nil, {
   pos = {
@@ -303,4 +383,37 @@ local with_nabc = Exsurge.render_svg(fixed, 400, {
   nabcFont = "gregall"
 })
 assert((with_nabc ~= naive and with_nabc:find('class="nabc', 1, true)), "le NABC n'est pas dessiné après ajout de l'en-tête")
+local gabc_entries
+do
+  local _accum_0 = { }
+  local _len_0 = 1
+  local _list_1 = tabs[1]
+  for _index_0 = 1, #_list_1 do
+    local entry = _list_1[_index_0]
+    if entry.text then
+      _accum_0[_len_0] = entry
+      _len_0 = _len_0 + 1
+    end
+  end
+  gabc_entries = _accum_0
+end
+assert((#gabc_entries == 3 and gabc_entries[1].text == "Note and text size…" and gabc_entries[2].text == "NABC neume size…"), "entrée « NABC neume size… » absente de l'onglet GABC")
+Engine.set_sizes(1, 1, 1)
+gabc_entries[2].callback()
+assert(viewer.nabc_scale == 150 and Engine.nabc_scale == 1.5, "150 % doit donner Gabc_engine.nabc_scale == 1.5, obtenu " .. tostring(Engine.nabc_scale))
+local reference = read_svg("offertoire-ad-te-domine-nabc")
+local oracle = Exsurge.render_svg(offertoire, 400, {
+  nabcFont = "gregall",
+  nabc_scale = 1
+})
+assert(oracle == reference, "nabc_scale 1 ne reproduit pas le SVG de référence")
+local svg_100 = Exsurge.render_svg(fixed, 400, {
+  nabcFont = "gregall",
+  nabc_scale = 1
+})
+local svg_150 = Exsurge.render_svg(fixed, 400, {
+  nabcFont = "gregall",
+  nabc_scale = 1.5
+})
+assert(svg_150 ~= svg_100 and svg_150:find('class="nabc', 1, true), "nabc_scale 1.5 ne change pas le SVG du NABC")
 return print("viewer_spec: OK")

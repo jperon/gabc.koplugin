@@ -304,7 +304,8 @@ M = {
     lo
 
   max_for: (key) ->
-    _, hi = bounds key
+    -- Ne pas réutiliser `_` : c'est le gettext local du module.
+    lo, hi = bounds key
     hi
 
   get: (key) -> clamp key, (G_reader_settings\readSetting key)

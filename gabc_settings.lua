@@ -365,8 +365,7 @@ M = {
     return lo
   end,
   max_for = function(key)
-    local hi
-    _, hi = bounds(key)
+    local lo, hi = bounds(key)
     return hi
   end,
   get = function(key)
