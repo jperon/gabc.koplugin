@@ -35,9 +35,14 @@ end
 
 local count = 0
 -- find récursif : les modules d'exécution vivent aussi dans exsurge/.
+-- Les exclusions sont relatives à ROOT : le worktree lui-même peut vivre
+-- sous un dossier appelé tmp/, qui ne doit pas être exclu par erreur.
 local cmd = "find " .. shell_quote(ROOT) .. " -type f -name '*.moon' "
-    .. "! -path '*/test/*' ! -path '*/tools/*' "
-    .. "! -path '*/moonscript/*' ! -path '*/tmp/*' | LC_ALL=C sort"
+    .. "! -path " .. shell_quote(ROOT .. "test/*")
+    .. " ! -path " .. shell_quote(ROOT .. "tools/*")
+    .. " ! -path " .. shell_quote(ROOT .. "moonscript/*")
+    .. " ! -path " .. shell_quote(ROOT .. "tmp/*")
+    .. " | LC_ALL=C sort"
 local list = assert(io.popen(cmd, "r"))
 for path in list:lines() do
     local rel = path:sub(#ROOT + 1):gsub("%.moon$", "")
