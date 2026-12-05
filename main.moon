@@ -110,7 +110,7 @@ Gabc = with WidgetContainer\extend
       sub_item_table: {
         {text: _("Open a GABC file…"), callback: -> @choose_file!}
         {
-          text: _("Note and text size")
+          text: _("Sizes…")
           callback: -> @show_size_dialog!
         }
         {text: _("About / version"), callback: -> @about!}

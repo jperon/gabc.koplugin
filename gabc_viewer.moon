@@ -132,20 +132,13 @@ Viewer = with InputContainer\extend
 
   .show_size_dialog = =>
     viewer = @
-    on_apply = (note, text) ->
+    on_apply = (note, text, nabc) ->
       viewer.note_scale = note
       viewer.text_scale = text
+      viewer.nabc_scale = nabc
       viewer\apply_sizes!
     rotate_ctx = {on_rotate: -> viewer\rotate_view!}
     @size_dialog = Settings.show_dialog on_apply, (-> @size_dialog = nil), rotate_ctx
-    true
-
-  .show_nabc_dialog = =>
-    viewer = @
-    on_apply = (nabc) ->
-      viewer.nabc_scale = nabc
-      viewer\apply_sizes!
-    @nabc_dialog = Settings.show_nabc_dialog on_apply, (-> @nabc_dialog = nil)
     true
 
   -- KOReader's own "main" tab, from the UI that opened the viewer. FileManager
@@ -172,8 +165,7 @@ Viewer = with InputContainer\extend
       {
         icon: "appbar.settings"
         text: _("GABC")
-        {text: _("Note and text size…"), callback: -> viewer\show_size_dialog!}
-        {text: _("NABC neume size…"), callback: -> viewer\show_nabc_dialog!}
+        {text: _("Sizes…"), callback: -> viewer\show_size_dialog!}
         {text: _("Show/hide position bar"), callback: -> viewer\toggle_footer!}
       }
       {
@@ -415,9 +407,6 @@ Viewer = with InputContainer\extend
     if @size_dialog
       UIManager\close @size_dialog
       @size_dialog = nil
-    if @nabc_dialog
-      UIManager\close @nabc_dialog
-      @nabc_dialog = nil
     @buffer = nil
     if @settings_icon
       @settings_icon\free!

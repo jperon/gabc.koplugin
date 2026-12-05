@@ -11,7 +11,6 @@ local HorizontalGroup = require("ui/widget/horizontalgroup")
 local MovableContainer = require("ui/widget/container/movablecontainer")
 local NumberPickerWidget = require("ui/widget/numberpickerwidget")
 local Size = require("ui/size")
-local SpinWidget = require("ui/widget/spinwidget")
 local TextWidget = require("ui/widget/textwidget")
 local TitleBar = require("ui/widget/titlebar")
 local UIManager = require("ui/uimanager")
@@ -95,7 +94,7 @@ save_footer_visible = function(visible)
   G_reader_settings:flush()
   return value
 end
-local SettingsDialog, M
+local SettingsDialog
 do
   local _with_0 = FocusManager:extend({
     modal = true
@@ -111,7 +110,11 @@ do
     end
     return self:build()
   end
-  _with_0.build = function(self, left_value, right_value)
+  _with_0.build = function(self, values)
+    if not (values) then
+      values = self.values
+    end
+    self.values = values
     self.screen_width = Screen:getWidth()
     self.screen_height = Screen:getHeight()
     self.width = math.floor(math.min(self.screen_width, self.screen_height) * 0.8)
@@ -121,74 +124,69 @@ do
       prev_alpha = self.movable.alpha
     end
     self.layout = { }
-    local left = NumberPickerWidget:new({
-      show_parent = self,
-      value = left_value or self.left_value,
-      value_min = self.left_min,
-      value_max = self.left_max,
-      value_step = self.left_step,
-      value_hold_step = self.left_hold_step,
-      precision = "%1d",
-      unit = self.unit
-    })
-    local right = NumberPickerWidget:new({
-      show_parent = self,
-      value = right_value or self.right_value,
-      value_min = self.right_min,
-      value_max = self.right_max,
-      value_step = self.right_step,
-      value_hold_step = self.right_hold_step,
-      precision = "%1d",
-      unit = self.unit
-    })
-    self.left_widget = left
-    self.right_widget = right
-    left.picker_updated_callback = function(value)
-      return self:build(value, right:getValue())
+    self.widgets = { }
+    local columns = { }
+    local labels_width = math.floor(0.95 * self.width / #values)
+    for i, field in ipairs(self.fields) do
+      local widget = NumberPickerWidget:new({
+        show_parent = self,
+        value = values[i],
+        value_min = field.min,
+        value_max = field.max,
+        value_step = field.step,
+        value_hold_step = field.hold_step,
+        precision = "%1d",
+        unit = self.unit
+      })
+      self.widgets[i] = widget
+      widget.picker_updated_callback = function(value)
+        local current
+        do
+          local _accum_0 = { }
+          local _len_0 = 1
+          local _list_0 = self.widgets
+          for _index_0 = 1, #_list_0 do
+            local w = _list_0[_index_0]
+            _accum_0[_len_0] = w:getValue()
+            _len_0 = _len_0 + 1
+          end
+          current = _accum_0
+        end
+        current[i] = value
+        return self:build(current)
+      end
+      local group = VerticalGroup:new({
+        align = "center",
+        TextWidget:new({
+          text = field.text,
+          face = self.title_face,
+          max_width = labels_width
+        }),
+        widget
+      })
+      table.insert(columns, CenterContainer:new({
+        dimen = Geom:new({
+          w = self.width / #values,
+          h = group:getSize().h
+        }),
+        group
+      }))
+      self:mergeLayoutInHorizontal(widget)
     end
-    right.picker_updated_callback = function(value)
-      return self:build(left:getValue(), value)
-    end
-    self:mergeLayoutInHorizontal(left)
-    self:mergeLayoutInHorizontal(right)
-    local labels_width = math.floor(0.95 * self.width / 2)
-    local left_group = VerticalGroup:new({
-      align = "center",
-      TextWidget:new({
-        text = self.left_text,
-        face = self.title_face,
-        max_width = labels_width
-      }),
-      left
-    })
-    local right_group = VerticalGroup:new({
-      align = "center",
-      TextWidget:new({
-        text = self.right_text,
-        face = self.title_face,
-        max_width = labels_width
-      }),
-      right
-    })
     local pickers = HorizontalGroup:new({
       align = "center",
-      CenterContainer:new({
-        dimen = Geom:new({
-          w = self.width / 2,
-          h = left_group:getSize().h
-        }),
-        left_group
-      }),
-      CenterContainer:new({
-        dimen = Geom:new({
-          w = self.width / 2,
-          h = right_group:getSize().h
-        }),
-        right_group
-      })
+      ...(columns)
     })
     local buttons = { }
-    if self.left_default and self.right_default then
+    local has_defaults = true
+    local _list_0 = self.fields
+    for _index_0 = 1, #_list_0 do
+      local field = _list_0[_index_0]
+      if not (field.default) then
+        has_defaults = false
+      end
+    end
+    if has_defaults then
       table.insert(buttons, {
         {
           text = self.default_text or _("Reset"),
@@ -327,24 +325,53 @@ do
     return true
   end
   _with_0.apply = function(self)
-    self.left_value = self.left_widget:getValue()
-    self.right_value = self.right_widget:getValue()
+    do
+      local _accum_0 = { }
+      local _len_0 = 1
+      local _list_0 = self.widgets
+      for _index_0 = 1, #_list_0 do
+        local widget = _list_0[_index_0]
+        _accum_0[_len_0] = widget:getValue()
+        _len_0 = _len_0 + 1
+      end
+      self.values = _accum_0
+    end
     local cb = self.callback
     if cb then
-      cb(self.left_value, self.right_value)
+      cb(unpack(self.values))
     end
-    return self:build(self.left_value, self.right_value)
+    return self:build(self.values)
   end
   _with_0.reset_values = function(self)
-    return self:build(self.left_default, self.right_default)
+    return self:build((function()
+      local _accum_0 = { }
+      local _len_0 = 1
+      local _list_0 = self.fields
+      for _index_0 = 1, #_list_0 do
+        local field = _list_0[_index_0]
+        _accum_0[_len_0] = field.default
+        _len_0 = _len_0 + 1
+      end
+      return _accum_0
+    end)())
   end
   _with_0.rotate = function(self)
     self:on_rotate()
-    return self:build(self.left_widget:getValue(), self.right_widget:getValue())
+    return self:build((function()
+      local _accum_0 = { }
+      local _len_0 = 1
+      local _list_0 = self.widgets
+      for _index_0 = 1, #_list_0 do
+        local widget = _list_0[_index_0]
+        _accum_0[_len_0] = widget:getValue()
+        _len_0 = _len_0 + 1
+      end
+      return _accum_0
+    end)())
   end
   SettingsDialog = _with_0
 end
-M = {
+local M = {
   NOTE_KEY = NOTE_KEY,
   TEXT_KEY = TEXT_KEY,
   NABC_KEY = NABC_KEY,
@@ -400,64 +427,59 @@ M = {
     return M.get_nabc() / 100
   end,
   show_dialog = function(on_apply, on_close, rotate_ctx)
+    local fields = {
+      {
+        key = NOTE_KEY,
+        text = _("Notes"),
+        min = MIN_NOTE,
+        max = MAX_NOTE,
+        step = STEP,
+        hold_step = STEP,
+        default = DEFAULT
+      },
+      {
+        key = TEXT_KEY,
+        text = _("Text"),
+        min = MIN_TEXT,
+        max = MAX_TEXT,
+        step = STEP,
+        hold_step = STEP,
+        default = DEFAULT
+      },
+      {
+        key = NABC_KEY,
+        text = _("NABC neumes"),
+        min = MIN_NABC,
+        max = MAX_NABC,
+        step = NABC_STEP,
+        hold_step = NABC_STEP * 5,
+        default = DEFAULT
+      }
+    }
+    local values = {
+      M.get(NOTE_KEY, M.get(TEXT_KEY, M.get(NABC_KEY)))
+    }
     local opts = {
       modal = true,
-      title_text = _("Note and text size"),
-      left_text = _("Notes"),
-      right_text = _("Text"),
-      left_value = M.get(NOTE_KEY),
-      right_value = M.get(TEXT_KEY),
-      left_min = MIN_NOTE,
-      left_max = MAX_NOTE,
-      right_min = MIN_TEXT,
-      right_max = MAX_TEXT,
-      left_step = STEP,
-      right_step = STEP,
-      left_hold_step = STEP,
-      right_hold_step = STEP,
-      left_default = DEFAULT,
-      right_default = DEFAULT,
+      title_text = _("Sizes"),
+      fields = fields,
+      values = values,
       default_text = _("Reset"),
       unit = "%",
       cancel_text = _("Close"),
       ok_text = _("Apply"),
       close_callback = on_close,
       on_rotate = rotate_ctx and rotate_ctx.on_rotate,
-      callback = function(note, text)
+      callback = function(note, text, nabc)
         note = M.save(NOTE_KEY, note)
         text = M.save(TEXT_KEY, text)
+        nabc = M.save(NABC_KEY, nabc)
         if on_apply then
-          return on_apply(note, text)
+          return on_apply(note, text, nabc)
         end
       end
     }
     local dialog = SettingsDialog:new(opts)
-    UIManager:show(dialog)
-    return dialog
-  end,
-  show_nabc_dialog = function(on_apply, on_close)
-    local dialog = SpinWidget:new({
-      modal = true,
-      title_text = _("NABC neume size"),
-      value = M.get(NABC_KEY),
-      value_min = MIN_NABC,
-      value_max = MAX_NABC,
-      value_step = NABC_STEP,
-      value_hold_step = NABC_STEP * 5,
-      precision = "%1d",
-      unit = "%",
-      default_value = DEFAULT,
-      keep_shown_on_apply = true,
-      cancel_text = _("Close"),
-      ok_text = _("Apply"),
-      close_callback = on_close,
-      callback = function(spin)
-        local nabc = M.save(NABC_KEY, spin.value)
-        if on_apply then
-          return on_apply(nabc)
-        end
-      end
-    })
     UIManager:show(dialog)
     return dialog
   end

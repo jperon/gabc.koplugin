@@ -167,9 +167,10 @@ do
   _with_0.show_size_dialog = function(self)
     local viewer = self
     local on_apply
-    on_apply = function(note, text)
+    on_apply = function(note, text, nabc)
       viewer.note_scale = note
       viewer.text_scale = text
+      viewer.nabc_scale = nabc
       return viewer:apply_sizes()
     end
     local rotate_ctx = {
@@ -180,18 +181,6 @@ do
     self.size_dialog = Settings.show_dialog(on_apply, (function()
       self.size_dialog = nil
     end), rotate_ctx)
-    return true
-  end
-  _with_0.show_nabc_dialog = function(self)
-    local viewer = self
-    local on_apply
-    on_apply = function(nabc)
-      viewer.nabc_scale = nabc
-      return viewer:apply_sizes()
-    end
-    self.nabc_dialog = Settings.show_nabc_dialog(on_apply, (function()
-      self.nabc_dialog = nil
-    end))
     return true
   end
   _with_0.main_menu_tab = function(self)
@@ -222,15 +211,9 @@ do
         icon = "appbar.settings",
         text = _("GABC"),
         {
-          text = _("Note and text size…"),
+          text = _("Sizes…"),
           callback = function()
             return viewer:show_size_dialog()
-          end
-        },
-        {
-          text = _("NABC neume size…"),
-          callback = function()
-            return viewer:show_nabc_dialog()
           end
         },
         {
@@ -555,10 +538,6 @@ do
     if self.size_dialog then
       UIManager:close(self.size_dialog)
       self.size_dialog = nil
-    end
-    if self.nabc_dialog then
-      UIManager:close(self.nabc_dialog)
-      self.nabc_dialog = nil
     end
     self.buffer = nil
     if self.settings_icon then

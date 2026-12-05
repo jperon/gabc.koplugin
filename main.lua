@@ -134,7 +134,7 @@ do
           end
         },
         {
-          text = _("Note and text size"),
+          text = _("Sizes…"),
           callback = function()
             return self:show_size_dialog()
           end

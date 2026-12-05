@@ -16,7 +16,6 @@ HorizontalGroup = require "ui/widget/horizontalgroup"
 MovableContainer = require "ui/widget/container/movablecontainer"
 NumberPickerWidget = require "ui/widget/numberpickerwidget"
 Size = require "ui/size"
-SpinWidget = require "ui/widget/spinwidget"
 TextWidget = require "ui/widget/textwidget"
 TitleBar = require "ui/widget/titlebar"
 UIManager = require "ui/uimanager"
@@ -92,10 +91,9 @@ save_footer_visible = (visible) ->
   G_reader_settings\flush!
   value
 
-local ^  -- forward declaration of M for the dialog callbacks
-
 -- Same layout as KOReader's DoubleSpinWidget, with one extra "Rotate 90°"
--- action (the double spin widget only offers a single extra button).
+-- action and one picker per size field. Each field carries its own label,
+-- bounds, step, hold step and default.
 SettingsDialog = with FocusManager\extend
   modal: true
 
@@ -107,7 +105,9 @@ SettingsDialog = with FocusManager\extend
 
   -- Rebuilds the whole layout: the dialog follows a rotation, since the
   -- screen dimensions are read again here. A moved dialog keeps its offset.
-  .build = (left_value, right_value) =>
+  .build = (values) =>
+    values = @values unless values
+    @values = values
     @screen_width = Screen\getWidth!
     @screen_height = Screen\getHeight!
     @width = math.floor math.min(@screen_width, @screen_height) * 0.8
@@ -116,65 +116,50 @@ SettingsDialog = with FocusManager\extend
       prev_offset = @movable\getMovedOffset!
       prev_alpha = @movable.alpha
     @layout = {}
+    @widgets = {}
+    columns = {}
+    labels_width = math.floor 0.95 * @width / #values
 
-    left = NumberPickerWidget\new
-      show_parent: @
-      value: left_value or @left_value
-      value_min: @left_min
-      value_max: @left_max
-      value_step: @left_step
-      value_hold_step: @left_hold_step
-      precision: "%1d"
-      unit: @unit
-    right = NumberPickerWidget\new
-      show_parent: @
-      value: right_value or @right_value
-      value_min: @right_min
-      value_max: @right_max
-      value_step: @right_step
-      value_hold_step: @right_hold_step
-      precision: "%1d"
-      unit: @unit
-    @left_widget = left
-    @right_widget = right
-    left.picker_updated_callback = (value) -> @build value, right\getValue!
-    right.picker_updated_callback = (value) -> @build left\getValue!, value
-    @mergeLayoutInHorizontal left
-    @mergeLayoutInHorizontal right
+    for i, field in ipairs @fields
+      widget = NumberPickerWidget\new
+        show_parent: @
+        value: values[i]
+        value_min: field.min
+        value_max: field.max
+        value_step: field.step
+        value_hold_step: field.hold_step
+        precision: "%1d"
+        unit: @unit
+      @widgets[i] = widget
+      widget.picker_updated_callback = (value) ->
+        current = [w\getValue! for w in *@widgets]
+        current[i] = value
+        @build current
+      group = VerticalGroup\new {
+        align: "center"
+        TextWidget\new {
+          text: field.text
+          face: @title_face
+          max_width: labels_width
+        }
+        widget
+      }
+      table.insert columns, CenterContainer\new {
+        dimen: Geom\new w: @width / #values, h: group\getSize!.h
+        group
+      }
+      @mergeLayoutInHorizontal widget
 
-    labels_width = math.floor 0.95 * @width / 2
-    left_group = VerticalGroup\new {
-      align: "center"
-      TextWidget\new {
-        text: @left_text
-        face: @title_face
-        max_width: labels_width
-      }
-      left
-    }
-    right_group = VerticalGroup\new {
-      align: "center"
-      TextWidget\new {
-        text: @right_text
-        face: @title_face
-        max_width: labels_width
-      }
-      right
-    }
     pickers = HorizontalGroup\new {
       align: "center"
-      CenterContainer\new {
-        dimen: Geom\new w: @width / 2, h: left_group\getSize!.h
-        left_group
-      }
-      CenterContainer\new {
-        dimen: Geom\new w: @width / 2, h: right_group\getSize!.h
-        right_group
-      }
+      ...columns
     }
 
     buttons = {}
-    if @left_default and @right_default
+    has_defaults = true
+    for field in *@fields
+      has_defaults = false unless field.default
+    if has_defaults
       table.insert buttons, {
         {
           text: @default_text or _("Reset")
@@ -280,17 +265,17 @@ SettingsDialog = with FocusManager\extend
 
   -- Apply keeps the dialog open, like the stock widget.
   .apply = =>
-    @left_value = @left_widget\getValue!
-    @right_value = @right_widget\getValue!
+    @values = [widget\getValue! for widget in *@widgets]
     cb = @callback
-    cb @left_value, @right_value if cb
-    @build @left_value, @right_value
+    if cb
+      cb unpack @values
+    @build @values
 
-  .reset_values = => @build @left_default, @right_default
+  .reset_values = => @build [field.default for field in *@fields]
 
   .rotate = =>
     @on_rotate!
-    @build @left_widget\getValue!, @right_widget\getValue!
+    @build [widget\getValue! for widget in *@widgets]
 
 M = {
   :NOTE_KEY, :TEXT_KEY, :NABC_KEY, :ROTATION_KEY, :FOOTER_KEY, :STEP, :DEFAULT
@@ -329,64 +314,37 @@ M = {
   text_factor: -> M.get_text! / 100
   nabc_factor: -> M.get_nabc! / 100
 
-  -- One dialog for both sizes, shared by the viewer and the menu. `rotate_ctx`
-  -- adds "Rotate 90°" only when a viewer is open.
+  -- One dialog for all three sizes, shared by the viewer and the menu.
+  -- `rotate_ctx` adds "Rotate 90°" only when a viewer is open.
   show_dialog: (on_apply, on_close, rotate_ctx) ->
+    fields = {
+      {key: NOTE_KEY, text: _("Notes"), min: MIN_NOTE, max: MAX_NOTE,
+        step: STEP, hold_step: STEP, default: DEFAULT}
+      {key: TEXT_KEY, text: _("Text"), min: MIN_TEXT, max: MAX_TEXT,
+        step: STEP, hold_step: STEP, default: DEFAULT}
+      {key: NABC_KEY, text: _("NABC neumes"), min: MIN_NABC, max: MAX_NABC,
+        step: NABC_STEP, hold_step: NABC_STEP * 5, default: DEFAULT}
+    }
+    values = {M.get NOTE_KEY, M.get TEXT_KEY, M.get NABC_KEY}
     opts = {
       modal: true
-      title_text: _("Note and text size")
-      left_text: _("Notes")
-      right_text: _("Text")
-      left_value: M.get NOTE_KEY
-      right_value: M.get TEXT_KEY
-      left_min: MIN_NOTE
-      left_max: MAX_NOTE
-      right_min: MIN_TEXT
-      right_max: MAX_TEXT
-      left_step: STEP
-      right_step: STEP
-      left_hold_step: STEP
-      right_hold_step: STEP
-      left_default: DEFAULT
-      right_default: DEFAULT
+      title_text: _("Sizes")
+      fields: fields
+      values: values
       default_text: _("Reset")
       unit: "%"
       cancel_text: _("Close")
       ok_text: _("Apply")
       close_callback: on_close
       on_rotate: rotate_ctx and rotate_ctx.on_rotate
-      callback: (note, text) ->
+      callback: (note, text, nabc) ->
         note = M.save NOTE_KEY, note
         text = M.save TEXT_KEY, text
-        on_apply note, text if on_apply
+        nabc = M.save NABC_KEY, nabc
+        on_apply note, text, nabc if on_apply
     }
 
     dialog = SettingsDialog\new opts
-    UIManager\show dialog
-    dialog
-
-  -- A single spin widget for the NABC neumes, with its own bounds and step.
-  -- Same contract as show_dialog: Apply saves and redraws without closing.
-  show_nabc_dialog: (on_apply, on_close) ->
-    dialog = SpinWidget\new {
-      modal: true
-      title_text: _("NABC neume size")
-      value: M.get NABC_KEY
-      value_min: MIN_NABC
-      value_max: MAX_NABC
-      value_step: NABC_STEP
-      value_hold_step: NABC_STEP * 5
-      precision: "%1d"
-      unit: "%"
-      default_value: DEFAULT
-      keep_shown_on_apply: true
-      cancel_text: _("Close")
-      ok_text: _("Apply")
-      close_callback: on_close
-      callback: (spin) ->
-        nabc = M.save NABC_KEY, spin.value
-        on_apply nabc if on_apply
-    }
     UIManager\show dialog
     dialog
 }
