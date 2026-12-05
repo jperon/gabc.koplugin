@@ -50,6 +50,10 @@ Gabc = with WidgetContainer\extend
     Viewer = require "gabc_viewer"
     UIManager\show Viewer\new
       path: path
+      -- The top menu's general tab is built from the UI that opened the
+      -- viewer: FileManager and ReaderUI register their main-menu widgets
+      -- with `ui = self`, so history/favorites callbacks keep working.
+      parent_ui: @ui
       on_opened: -> plugin\record_opened path
 
   -- The same key and shape as the global choice of "Open with…".

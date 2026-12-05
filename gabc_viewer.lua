@@ -1,4 +1,5 @@
 local Blitbuffer = require("ffi/blitbuffer")
+local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
 local Font = require("ui/font")
 local Geom = require("ui/geometry")
@@ -7,6 +8,7 @@ local IconWidget = require("ui/widget/iconwidget")
 local InfoMessage = require("ui/widget/infomessage")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local RenderText = require("ui/rendertext")
+local TouchMenu = require("ui/widget/touchmenu")
 local UIManager = require("ui/uimanager")
 local Gabc_engine = require("gabc_engine")
 local Settings = require("gabc_settings")
@@ -28,7 +30,6 @@ local Viewer
 do
   local _with_0 = InputContainer:extend({
     name = "gabc_viewer",
-    modal = true,
     covers_fullscreen = true
   })
   _with_0.init = function(self)
@@ -44,6 +45,9 @@ do
     self.page_h = 0
     self.error = nil
     self.buffer = nil
+    self.top_menu = nil
+    self.top_menu_container = nil
+    self.last_top_tab = 1
     self.note_scale = Settings.get(Settings.NOTE_KEY)
     self.text_scale = Settings.get(Settings.TEXT_KEY)
     self.footer_visible = Settings.get_footer_visible()
@@ -175,6 +179,103 @@ do
     self.size_dialog = Settings.show_dialog(on_apply, (function()
       self.size_dialog = nil
     end), rotate_ctx)
+    return true
+  end
+  _with_0.main_menu_tab = function(self)
+    local ui = self.parent_ui
+    if not (ui and ui.menu) then
+      return nil
+    end
+    local menu = ui.menu
+    if not (menu.tab_item_table) then
+      menu:setUpdateItemTable()
+    end
+    local _list_0 = menu.tab_item_table
+    for _index_0 = 1, #_list_0 do
+      local tab = _list_0[_index_0]
+      if tab.id == "main" then
+        return tab
+      end
+    end
+    return nil
+  end
+  _with_0.show_top_menu = function(self)
+    if self.top_menu then
+      return true
+    end
+    local viewer = self
+    local tab_item_table = {
+      {
+        icon = "appbar.settings",
+        text = _("GABC"),
+        {
+          text = _("Note and text size…"),
+          callback = function()
+            return viewer:show_size_dialog()
+          end
+        },
+        {
+          text = _("Show/hide position bar"),
+          callback = function()
+            return viewer:toggle_footer()
+          end
+        }
+      },
+      {
+        icon = "appbar.filebrowser",
+        text = _("File manager"),
+        remember = false,
+        callback = function()
+          return viewer:on_file_browser()
+        end
+      }
+    }
+    local main_tab = self:main_menu_tab()
+    if main_tab then
+      table.insert(tab_item_table, main_tab)
+    end
+    local container = CenterContainer:new({
+      covers_header = true,
+      ignore = "height",
+      dimen = Screen:getSize()
+    })
+    local menu = TouchMenu:new({
+      width = Screen:getWidth(),
+      last_index = self.last_top_tab,
+      tab_item_table = tab_item_table,
+      show_parent = container
+    })
+    menu.close_callback = function()
+      return viewer:close_top_menu()
+    end
+    container[1] = menu
+    self.top_menu = menu
+    self.top_menu_container = container
+    UIManager:show(container)
+    return true
+  end
+  _with_0.close_top_menu = function(self)
+    if not (self.top_menu) then
+      return false
+    end
+    local menu = self.top_menu
+    local container = self.top_menu_container
+    if menu.last_index then
+      self.last_top_tab = menu.last_index
+    end
+    self.top_menu = nil
+    self.top_menu_container = nil
+    if container then
+      UIManager:close(container)
+    end
+    UIManager:setDirty(self, "full")
+    return true
+  end
+  _with_0.on_file_browser = function(self)
+    self:close_top_menu()
+    self:onClose()
+    local ReaderUI = require("apps/reader/readerui")
+    ReaderUI:showFileManager(self.path)
     return true
   end
   _with_0.turn = function(self, delta)
@@ -338,7 +439,7 @@ do
       lines[#lines + 1] = current
     end
     if #lines > 0 then
-      lines[#lines + 1] = _("Tap the top of the screen to close.")
+      lines[#lines + 1] = _("Tap the top of the screen for the menu.")
       lines[#lines + 1] = _("Tap elsewhere to try again.")
     end
     return lines
@@ -401,6 +502,12 @@ do
   _with_0.onExit = function(self)
     return Gabc_engine.close()
   end
+  _with_0.onShowingReader = function(self)
+    if self.top_menu then
+      self:close_top_menu()
+    end
+    return self:onClose()
+  end
   _with_0.restore_rotation = function(self)
     if not (self.original_rotation) then
       return false
@@ -423,6 +530,9 @@ do
   _with_0.onCloseWidget = function(self)
     self:restore_rotation()
     self.ges_events = { }
+    if self.top_menu then
+      self:close_top_menu()
+    end
     if self.size_dialog then
       UIManager:close(self.size_dialog)
       self.size_dialog = nil
@@ -441,18 +551,16 @@ do
     local pos = g.pos
     local px = pos.x or pos[1]
     local py = pos.y or pos[2]
+    if py < TOP_STRIP then
+      self:show_top_menu()
+      return true
+    end
     if self.error then
-      if py < TOP_STRIP then
-        return self:onClose()
-      end
       return self:reopen()
     end
     if self.footer_visible and self.pages > 0 and self:in_icon_zone(px, py) then
       self:show_size_dialog()
       return true
-    end
-    if py < TOP_STRIP then
-      return self:onClose()
     end
     if self:in_footer_zone(px, py) then
       if not (self.footer_visible) then

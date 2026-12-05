@@ -204,7 +204,7 @@ stub "ui/widget/iconwidget", {}
 stub "ui/widget/infomessage", {}
 stub "ui/widget/container/inputcontainer", {extend: (fields) -> fields}
 stub "ui/widget/container/centercontainer", {new: (d) -> d}
-stub "ui/widget/touchmenu", {new: (d) -> d}
+stub "ui/widget/touchmenu", {new: (cls, d) -> d}
 stub "ui/rendertext", {}
 stub "ui/uimanager", {setDirty: ->, close: ->, show: -> shown += 1}
 stub "gabc_settings", {}

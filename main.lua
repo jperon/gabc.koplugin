@@ -53,6 +53,7 @@ do
     local Viewer = require("gabc_viewer")
     return UIManager:show(Viewer:new({
       path = path,
+      parent_ui = self.ui,
       on_opened = function()
         return plugin:record_opened(path)
       end

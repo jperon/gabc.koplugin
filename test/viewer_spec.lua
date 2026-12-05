@@ -223,7 +223,7 @@ stub("ui/widget/container/centercontainer", {
   end
 })
 stub("ui/widget/touchmenu", {
-  new = function(d)
+  new = function(cls, d)
     return d
   end
 })

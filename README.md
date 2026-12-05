@@ -17,9 +17,12 @@ Les fichiers ouverts avec succès entrent dans l'historique de KOReader et s'y
 rouvrent dans le visualiseur.
 
 Tap à droite / swipe à gauche : page suivante ; tap à gauche / swipe à droite :
-page précédente ; bande du haut ou touche Back : fermeture ; appui long ailleurs
-: dialogue de réglages. Les systèmes ne se recouvrent pas et il n'y a pas de
-tailles par partie.
+page précédente ; appui long ailleurs : dialogue de réglages. Un tap dans la
+bande du haut ouvre le menu du haut de KOReader, comme dans les autres lecteurs
+: onglet GABC (« Note and text size… », « Show/hide position bar »),
+gestionnaire de fichiers et menu général ; c'est aussi la sortie en cas d'erreur,
+où un tap ailleurs relance l'ouverture. La touche Back ferme le visualiseur. Les
+systèmes ne se recouvrent pas et il n'y a pas de tailles par partie.
 
 Le bas de l'écran affiche « page / pages », une barre de progression et
 l'icône de réglages. Un appui court sur la bande navigue au prorata de la
