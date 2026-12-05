@@ -56,7 +56,9 @@ groupes de notes avec `|` mais pas d'en-tête `nabc-lines:`, le visualiseur ajou
 toute autre valeur vaut `1`. Un GABC invalide affiche un message lisible au lieu
 de planter.
 
-Tests : `sh test/run.sh` (pagination, moteur, messages d'erreur), puis
+Tests : `sh test/run.sh` (pagination, moteur, messages d'erreur),
+`luajit test/cache_spec.lua` (sidecars et `.lua` à jour, `moonc` requis) et
+`test/loader_fallback.sh` (repli dans `/tmp`, luajit de l'émulateur), puis
 `test/smoke_emulateur.sh` (Xvfb, jamais l'affichage de l'utilisateur). Le
 smoke ouvre le corpus, un GABC hors corpus (`test/extra.gabc`), un GABC à NABC
 et un GABC invalide (`test/invalid.gabc`). Ses captures sont recadrées sur la
@@ -82,9 +84,43 @@ est sous MIT.
 6. `gabc_engine.moon` grave à la largeur de l'écran, pagine entre les lignes de chant et fait rendre chaque tranche par MuPDF.
 7. Le plugin affiche ce rendu dans KOReader.
 
-Sources `.moon` et `.lua` compilés sont fournis côte à côte ; KOReader charge
-les `.lua`. Les classes TypeScript deviennent des tables à métatable via
-`exsurge/oop.moon` (jamais `class`).
+Sources `.moon` et `.lua` compilés sont fournis côte à côte, y compris dans
+`exsurge/`. Chaque module d'exécution a son `.lua.sha256` : le sha256 de son
+`.moon`, en 64 caractères hexadécimaux sans saut de ligne. `main.lua`, écrit à
+la main, installe un chercheur générique en tête de `package.loaders` : pour un
+nom `a.b`, il teste `a/b.moon` puis `a/b/init.moon`. Quand le sidecar confirme
+le `.lua`, il charge ce dernier ; sinon il compile le `.moon` avec la
+bibliothèque MoonScript embarquée (`moonscript.lua` et `moonscript/`, chargée
+seulement dans ce cas) et réécrit au mieux le `.lua` et le sidecar. Un `.lua`
+périmé ou absent ne fait donc jamais échouer le lancement ; les modules sans
+`.moon` (dont `_meta.lua`) sont laissés aux chercheurs suivants. `moonc`
+n'est nécessaire qu'au développement, et `lpeg` est fourni par KOReader. Les
+classes TypeScript deviennent des tables à métatable via `exsurge/oop.moon`
+(jamais `class`).
+
+Après avoir modifié un `.moon`, compiler puis rafraîchir les empreintes :
+
+```
+moonc exsurge/truc.moon         # ou : moonc -p exsurge/truc.moon > exsurge/truc.lua
+tools/refresh-lua.sh            # recompile TOUS les modules d'exécution + sidecars
+```
+
+`tools/refresh-lua.sh` traite tous les `.moon` de la racine et des sous-dossiers
+du plugin (notamment `exsurge/`), jamais `test/`, `tools/`, `moonscript/` ni
+`tmp/` ; les `.lua` et `.lua.sha256` réécrits doivent être commités avec le
+`.moon`.
+
+`test/cache_spec.lua` échoue si un sidecar manque ou ne correspond pas, ou si
+un `.lua` diffère de `moonc -p`. `test/loader_fallback.sh` modifie un `.moon`
+dans une copie jetable sous `/tmp`, vérifie que le module chargé contient la
+modification, que le sidecar est réécrit, que des modules sans `.lua` (à la
+racine et dans `exsurge/`) rechargent, et que MoonScript vient du plugin, pas
+d'une installation système.
+
+Pour installer le plugin sur une liseuse, copier l'arbre complet : `*.lua`,
+`*.moon`, `*.lua.sha256` (racine et `exsurge/`) et `moonscript/`, en plus des
+données NABC. Omettre les `.moon`, les sidecars ou `moonscript/` empêcherait le
+repli quand un `.lua` est périmé ou absent.
 
 ## Développement
 
@@ -116,6 +152,7 @@ tools/ref/svg.sh in.gabc width out.svg          # SVG de référence exsurge (ni
 tools/ref/svg.mjs in.gabc width out.svg         # le même script, appel direct
 tools/ref/extract-corpus.mjs                   # régénère test/corpus et ses options
 tools/ref/refresh.sh [noms…]                    # régénère test/reference/*.svg
+tools/refresh-lua.sh                            # recompile .lua + sidecars des modules d'exécution
 tools/ref/gen-glyphs.mjs                        # régénère exsurge/glyphs.lua depuis dist/esm
 tools/ref/gen-nabc.mjs                          # régénère exsurge/nabc/<font>.lua (OFL)
 test/run.sh                                     # tous les test/*_spec.lua sous luajit
