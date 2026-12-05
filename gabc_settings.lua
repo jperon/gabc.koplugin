@@ -11,6 +11,7 @@ local HorizontalGroup = require("ui/widget/horizontalgroup")
 local MovableContainer = require("ui/widget/container/movablecontainer")
 local NumberPickerWidget = require("ui/widget/numberpickerwidget")
 local Size = require("ui/size")
+local SpinWidget = require("ui/widget/spinwidget")
 local TextWidget = require("ui/widget/textwidget")
 local TitleBar = require("ui/widget/titlebar")
 local UIManager = require("ui/uimanager")
@@ -20,12 +21,16 @@ local _ = require("gettext")
 local Screen = Device.screen
 local NOTE_KEY = "gabc_note_scale"
 local TEXT_KEY = "gabc_text_scale"
+local NABC_KEY = "gabc_nabc_scale"
 local ROTATION_KEY = "gabc_rotation"
 local FOOTER_KEY = "gabc_footer_visible"
 local MIN_NOTE = 10
 local MAX_NOTE = 400
 local MIN_TEXT = 10
 local MAX_TEXT = 300
+local MIN_NABC = 50
+local MAX_NABC = 200
+local NABC_STEP = 1
 local STEP = 10
 local DEFAULT = 100
 local ROTATION_MODES = {
@@ -38,6 +43,8 @@ local bounds
 bounds = function(key)
   if key == NOTE_KEY then
     return MIN_NOTE, MAX_NOTE
+  elseif key == NABC_KEY then
+    return MIN_NABC, MAX_NABC
   else
     return MIN_TEXT, MAX_TEXT
   end
@@ -340,6 +347,7 @@ end
 M = {
   NOTE_KEY = NOTE_KEY,
   TEXT_KEY = TEXT_KEY,
+  NABC_KEY = NABC_KEY,
   ROTATION_KEY = ROTATION_KEY,
   FOOTER_KEY = FOOTER_KEY,
   STEP = STEP,
@@ -348,14 +356,16 @@ M = {
   MAX_NOTE = MAX_NOTE,
   MIN_TEXT = MIN_TEXT,
   MAX_TEXT = MAX_TEXT,
+  MIN_NABC = MIN_NABC,
+  MAX_NABC = MAX_NABC,
+  NABC_STEP = NABC_STEP,
   bounds = bounds,
   min_for = function(key)
     local lo = bounds(key)
     return lo
   end,
   max_for = function(key)
-    local hi
-    _, hi = bounds(key)
+    local lo, hi = bounds(key)
     return hi
   end,
   get = function(key)
@@ -366,6 +376,9 @@ M = {
   end,
   get_text = function()
     return M.get(TEXT_KEY)
+  end,
+  get_nabc = function()
+    return M.get(NABC_KEY)
   end,
   get_rotation = get_rotation,
   next_rotation = next_rotation,
@@ -382,6 +395,9 @@ M = {
   end,
   text_factor = function()
     return M.get_text() / 100
+  end,
+  nabc_factor = function()
+    return M.get_nabc() / 100
   end,
   show_dialog = function(on_apply, on_close, rotate_ctx)
     local opts = {
@@ -416,6 +432,32 @@ M = {
       end
     }
     local dialog = SettingsDialog:new(opts)
+    UIManager:show(dialog)
+    return dialog
+  end,
+  show_nabc_dialog = function(on_apply, on_close)
+    local dialog = SpinWidget:new({
+      modal = true,
+      title_text = _("NABC neume size"),
+      value = M.get(NABC_KEY),
+      value_min = MIN_NABC,
+      value_max = MAX_NABC,
+      value_step = NABC_STEP,
+      value_hold_step = NABC_STEP * 5,
+      precision = "%1d",
+      unit = "%",
+      default_value = DEFAULT,
+      keep_shown_on_apply = true,
+      cancel_text = _("Close"),
+      ok_text = _("Apply"),
+      close_callback = on_close,
+      callback = function(spin)
+        local nabc = M.save(NABC_KEY, spin.value)
+        if on_apply then
+          return on_apply(nabc)
+        end
+      end
+    })
     UIManager:show(dialog)
     return dialog
   end

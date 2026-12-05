@@ -21,6 +21,8 @@ read = (path) ->
 
 read_svg = (name) -> read ROOT .. "/test/reference/" .. name .. ".svg"
 
+stub = (name, value) -> package.loaded[name] = value
+
 -- (0) Aucune frontière ne tombe à l'intérieur d'une ligne.
 assert_no_cut = (bounds, lines, label) ->
   for i, b in ipairs bounds
@@ -178,13 +180,66 @@ assert (svg_default\find('class="dropCap"', 1, true) and
   not svg_none\find('class="dropCap"', 1, true)),
   "lettrine : présente par défaut, absente avec initial-style: 0"
 
--- (10) En état d'erreur, le haut de l'écran ferme le visualiseur : sans
---      touche Retour, c'est la seule issue. Ailleurs, le tap relance l'ouverture.
---      Le visualiseur est chargé avec des dépendances factices (pas d'écran).
-stub = (name, value) -> package.loaded[name] = value
+-- (10) Le dialogue NABC enregistre le pourcentage avec ses bornes propres.
+--      gabc_settings est chargé pour de vrai, avec des dépendances KOReader
+--      factices : ni écran ni police ne sont nécessaires ici.
+values = {}
+_G.G_reader_settings = {
+  readSetting: (_, key) -> values[key]
+  saveSetting: (_, key, value) -> values[key] = value
+  flush: ->
+}
+for name in *{
+  "ffi/blitbuffer", "ui/widget/buttontable", "ui/widget/container/centercontainer"
+  "device", "ui/font", "ui/widget/container/framecontainer", "ui/geometry"
+  "ui/gesturerange", "ui/widget/horizontalgroup"
+  "ui/widget/container/movablecontainer", "ui/widget/numberpickerwidget"
+  "ui/size", "ui/widget/textwidget", "ui/widget/titlebar", "ui/uimanager"
+  "ui/widget/verticalgroup", "ui/widget/container/widgetcontainer"
+}
+  stub name, {screen: {}}
+stub "ui/widget/focusmanager", {extend: -> {}}
+spin_opts = nil
+stub "ui/widget/spinwidget", {
+  new: (_, opts) ->
+    spin_opts = opts
+    {value: opts.value}
+}
+stub "ui/uimanager", {show: ->}
+package.loaded["gabc_settings"] = nil
+RealSettings = require "gabc_settings"
+assert RealSettings.NABC_KEY == "gabc_nabc_scale", "clé NABC inattendue"
+assert RealSettings.min_for(RealSettings.NABC_KEY) == 50 and
+  RealSettings.max_for(RealSettings.NABC_KEY) == 200,
+  "bornes NABC inattendues"
+assert RealSettings.get_nabc! == 100, "taille NABC par défaut != 100 %"
+applied = nil
+RealSettings.show_nabc_dialog (nabc) -> applied = nabc
+assert spin_opts and spin_opts.value_min == 50 and spin_opts.value_max == 200 and
+  spin_opts.value_step ~= RealSettings.STEP and spin_opts.unit == "%",
+  "dialogue NABC mal configuré"
+spin_opts.callback {value: 150}
+assert RealSettings.get_nabc! == 150 and applied == 150,
+  "le dialogue NABC n'a pas enregistré 150 %"
+assert RealSettings.save(RealSettings.NABC_KEY, 999) == 200 and
+  RealSettings.save(RealSettings.NABC_KEY, 1) == 50,
+  "bornes NABC non appliquées"
+RealSettings.save RealSettings.NABC_KEY, 100
+
+-- (11) Le haut de l'écran ouvre le menu à onglets, y compris en état d'erreur :
+--      sans touche Retour, c'est la seule issue. Ailleurs en erreur, le tap
+--      relance l'ouverture. Le visualiseur est chargé avec des dépendances
+--      factices (pas d'écran).
+shown = 0
 stub "ffi/blitbuffer", {}
 stub "device", {
-  screen: {}
+  screen: {
+    getSize: -> {w: 800, h: 1100}
+    getWidth: -> 800
+    getHeight: -> 1100
+    scaleBySize: (n) -> n
+    getRotationMode: -> 0
+  }
   hasKaleidoWfm: -> false
   hasKeys: -> false
   isTouchDevice: -> false
@@ -195,31 +250,59 @@ stub "ui/gesturerange", {new: -> {}}
 stub "ui/widget/iconwidget", {}
 stub "ui/widget/infomessage", {}
 stub "ui/widget/container/inputcontainer", {extend: (fields) -> fields}
+stub "ui/widget/container/centercontainer", {new: (d) -> d}
+stub "ui/widget/touchmenu", {new: (cls, d) -> d}
 stub "ui/rendertext", {}
-stub "ui/uimanager", {setDirty: ->, close: ->}
-stub "gabc_settings", {}
+stub "ui/uimanager", {setDirty: ->, close: ->, show: -> shown += 1}
+stub "gabc_settings", {
+  NABC_KEY: "gabc_nabc_scale"
+  get: -> 100
+  -- Simule l'application du dialogue : 150 % doit arriver au visualiseur.
+  show_nabc_dialog: (on_apply) ->
+    on_apply 150
+    {value: 150}
+}
 stub "gettext", (s) -> s
 
 Viewer = require "gabc_viewer"
 viewer = Viewer
-viewer.error = "GABC invalide"
 viewer.w = 800
 viewer.h = 1100
-viewer.pages = 0
+viewer.pages = 2
 viewer.footer_visible = false
+viewer.error = nil
+viewer.top_menu = nil
+viewer.top_menu_container = nil
+viewer.parent_ui = {menu: {tab_item_table: {{id: "main", text: "Main"}}}}
 closed = 0
 reopened = 0
 viewer.onClose = -> closed += 1
-viewer.reopen = -> reopened += 1
+viewer.reopen = ->
+  reopened += 1
+  -- Même transmission que reopen() : c'est le contrat testé ici.
+  Engine.set_sizes (viewer.note_scale or 100) / 100,
+    (viewer.text_scale or 100) / 100, (viewer.nabc_scale or 100) / 100
 
+-- Hors erreur, le tap en haut ouvre le menu (3 onglets) sans fermer la vue.
 viewer\onTap nil, {pos: {x: 400, y: 20}}
-assert closed == 1 and reopened == 0,
-  "tap en haut en erreur doit fermer (closed=#{closed}, reopened=#{reopened})"
+tabs = viewer.top_menu and viewer.top_menu.tab_item_table or {}
+assert shown == 1 and closed == 0 and #tabs == 3 and
+  tabs[1].icon == "appbar.settings" and tabs[2].icon == "appbar.filebrowser" and
+  tabs[3].id == "main",
+  "tap en haut doit ouvrir le menu à 3 onglets, pas fermer (shown=#{shown}, closed=#{closed}, tabs=#{#tabs})"
+
+-- En erreur, le haut ouvre aussi le menu ; ailleurs, on relance l'ouverture.
+viewer.top_menu = nil
+viewer.top_menu_container = nil
+viewer.error = "GABC invalide"
+viewer\onTap nil, {pos: {x: 400, y: 20}}
+assert shown == 2 and closed == 0 and reopened == 0 and viewer.top_menu != nil,
+  "tap en haut en erreur doit ouvrir le menu (shown=#{shown}, closed=#{closed}, reopened=#{reopened})"
 viewer\onTap nil, {pos: {x: 400, y: 500}}
-assert closed == 1 and reopened == 1,
+assert reopened == 1 and shown == 2 and closed == 0,
   "tap au milieu en erreur doit relancer (closed=#{closed}, reopened=#{reopened})"
 
--- (11) NABC sans en-tête : on ajoute nabc-lines: 1; et la police, sans toucher
+-- (12) NABC sans en-tête : on ajoute nabc-lines: 1; et la police, sans toucher
 --      à un en-tête existant ni aux GABC sans NABC.
 offertoire = read ROOT .. "/test/offertoire-ad-te-domine.gabc"
 prefix = "nabc-lines: 1;\n"
@@ -233,5 +316,27 @@ naive = Exsurge.render_svg offertoire, 400
 with_nabc = Exsurge.render_svg fixed, 400, nabcFont: "gregall"
 assert (with_nabc != naive and with_nabc\find('class="nabc', 1, true)),
   "le NABC n'est pas dessiné après ajout de l'en-tête"
+
+-- (13) L'entrée de l'onglet GABC pilote le facteur du moteur : 150 % -> 1.5.
+gabc_entries = [entry for entry in *tabs[1] when entry.text]
+assert (#gabc_entries == 3 and gabc_entries[1].text == "Note and text size…" and
+  gabc_entries[2].text == "NABC neume size…"),
+  "entrée « NABC neume size… » absente de l'onglet GABC"
+Engine.set_sizes 1, 1, 1
+gabc_entries[2].callback!
+assert viewer.nabc_scale == 150 and Engine.nabc_scale == 1.5,
+  "150 % doit donner Gabc_engine.nabc_scale == 1.5, obtenu #{Engine.nabc_scale}"
+
+-- (14) Le facteur change effectivement le SVG ; à 1 l'oracle reste intact.
+reference = read_svg "offertoire-ad-te-domine-nabc"
+oracle = Exsurge.render_svg offertoire, 400,
+  {nabcFont: "gregall", nabc_scale: 1}
+assert oracle == reference, "nabc_scale 1 ne reproduit pas le SVG de référence"
+svg_100 = Exsurge.render_svg fixed, 400,
+  {nabcFont: "gregall", nabc_scale: 1}
+svg_150 = Exsurge.render_svg fixed, 400,
+  {nabcFont: "gregall", nabc_scale: 1.5}
+assert svg_150 != svg_100 and svg_150\find('class="nabc', 1, true),
+  "nabc_scale 1.5 ne change pas le SVG du NABC"
 
 print "viewer_spec: OK"

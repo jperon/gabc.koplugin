@@ -1,9 +1,11 @@
 -- Full-screen GABC viewer: one paginated SVG slice at a time, rendered by
 -- MuPDF into a blitbuffer owned by gabc_engine. The same touch contract as
--- score_viewer: left/right turns, top strip closes, long press opens the
--- size dialog, bottom bar shows/navigates and can be hidden.
+-- score_viewer: left/right turns, top strip opens KOReader's tabbed top menu,
+-- long press opens the size dialog, bottom bar shows/navigates and can be
+-- hidden.
 
 Blitbuffer = require "ffi/blitbuffer"
+CenterContainer = require "ui/widget/container/centercontainer"
 Device = require "device"
 Font = require "ui/font"
 Geom = require "ui/geometry"
@@ -12,6 +14,7 @@ IconWidget = require "ui/widget/iconwidget"
 InfoMessage = require "ui/widget/infomessage"
 InputContainer = require "ui/widget/container/inputcontainer"
 RenderText = require "ui/rendertext"
+TouchMenu = require "ui/widget/touchmenu"
 UIManager = require "ui/uimanager"
 Gabc_engine = require "gabc_engine"
 Settings = require "gabc_settings"
@@ -21,7 +24,7 @@ Screen = Device.screen
 
 import max, min from math
 
-TOP_STRIP = 60
+TOP_STRIP = 60       -- tap there to open the KOReader-style top menu
 ICON_SIZE = 32
 ICON_NAME = "appbar.settings"
 ICON_MARGIN = 14
@@ -33,7 +36,10 @@ MARGIN_DP = 15
 
 Viewer = with InputContainer\extend
   name: "gabc_viewer"
-  modal: true
+  -- Not modal: UIManager stacks a newly shown widget above the topmost
+  -- *non-modal* window. A modal viewer would bury the history/collection
+  -- menus opened from the general tab underneath it. This viewer still
+  -- receives every gesture first: it is above the file manager in the stack.
   covers_fullscreen: true
 
   .init = =>
@@ -49,10 +55,14 @@ Viewer = with InputContainer\extend
     @page_h = 0
     @error = nil
     @buffer = nil
+    @top_menu = nil
+    @top_menu_container = nil
+    @last_top_tab = 1
     @note_scale = Settings.get Settings.NOTE_KEY
     @text_scale = Settings.get Settings.TEXT_KEY
+    @nabc_scale = Settings.get Settings.NABC_KEY
     @footer_visible = Settings.get_footer_visible!
-    Gabc_engine.set_sizes @note_scale / 100, @text_scale / 100
+    Gabc_engine.set_sizes @note_scale / 100, @text_scale / 100, @nabc_scale / 100
     pages, err = Gabc_engine.open @path, @w, @h, @footer_height!,
       @margin_x, @margin_y
     if pages
@@ -95,7 +105,7 @@ Viewer = with InputContainer\extend
       @error = page_h or _("Cannot render this page")
 
   .reopen = =>
-    Gabc_engine.set_sizes @note_scale / 100, @text_scale / 100
+    Gabc_engine.set_sizes @note_scale / 100, @text_scale / 100, @nabc_scale / 100
     pages, err = Gabc_engine.open @path, @open_w, @open_h, @footer_height!,
       @margin_x, @margin_y
     unless pages
@@ -128,6 +138,89 @@ Viewer = with InputContainer\extend
       viewer\apply_sizes!
     rotate_ctx = {on_rotate: -> viewer\rotate_view!}
     @size_dialog = Settings.show_dialog on_apply, (-> @size_dialog = nil), rotate_ctx
+    true
+
+  .show_nabc_dialog = =>
+    viewer = @
+    on_apply = (nabc) ->
+      viewer.nabc_scale = nabc
+      viewer\apply_sizes!
+    @nabc_dialog = Settings.show_nabc_dialog on_apply, (-> @nabc_dialog = nil)
+    true
+
+  -- KOReader's own "main" tab, from the UI that opened the viewer. FileManager
+  -- and ReaderUI register their history/collection widgets with `ui = self`
+  -- and register them through `ui.menu:registerToMainMenu`; setUpdateItemTable
+  -- then applies the official menu order. The real UI (parent_ui, passed by
+  -- main.moon) is what keeps History/Favorites/Exit functional.
+  .main_menu_tab = =>
+    ui = @parent_ui
+    return nil unless ui and ui.menu
+    menu = ui.menu
+    menu\setUpdateItemTable! unless menu.tab_item_table
+    for tab in *menu.tab_item_table
+      return tab if tab.id == "main"
+    nil
+
+  -- Same top menu as the other KOReader readers: a TouchMenu with icon tabs,
+  -- made of KOReader's own widgets. GABC settings on the left, the file browser
+  -- as in ReaderMenu, and KOReader's general menu on the right.
+  .show_top_menu = =>
+    return true if @top_menu
+    viewer = @
+    tab_item_table = {
+      {
+        icon: "appbar.settings"
+        text: _("GABC")
+        {text: _("Note and text size…"), callback: -> viewer\show_size_dialog!}
+        {text: _("NABC neume size…"), callback: -> viewer\show_nabc_dialog!}
+        {text: _("Show/hide position bar"), callback: -> viewer\toggle_footer!}
+      }
+      {
+        icon: "appbar.filebrowser"
+        text: _("File manager")
+        remember: false
+        callback: -> viewer\on_file_browser!
+      }
+    }
+    main_tab = @main_menu_tab!
+    table.insert tab_item_table, main_tab if main_tab
+    -- Shown after the viewer, so it is above it in the stack and gets taps and
+    -- the Back key first. Like the viewer, it must not be modal: submenus
+    -- (History, Favorites…) are plain menus and would otherwise be inserted
+    -- underneath it.
+    container = CenterContainer\new
+      covers_header: true
+      ignore: "height"
+      dimen: Screen\getSize!
+    menu = TouchMenu\new
+      width: Screen\getWidth!
+      last_index: @last_top_tab
+      tab_item_table: tab_item_table
+      show_parent: container
+    menu.close_callback = -> viewer\close_top_menu!
+    container[1] = menu
+    @top_menu = menu
+    @top_menu_container = container
+    UIManager\show container
+    true
+
+  .close_top_menu = =>
+    return false unless @top_menu
+    menu = @top_menu
+    container = @top_menu_container
+    @last_top_tab = menu.last_index if menu.last_index
+    @top_menu = nil
+    @top_menu_container = nil
+    UIManager\close container if container
+    UIManager\setDirty @, "full"
+    true
+
+  .on_file_browser = =>
+    @close_top_menu!
+    @onClose!
+    ReaderUI = require "apps/reader/readerui"
+    ReaderUI\showFileManager @path
     true
 
   .turn = (delta) =>
@@ -251,7 +344,7 @@ Viewer = with InputContainer\extend
         current = candidate
     lines[#lines + 1] = current if current != ""
     if #lines > 0
-      lines[#lines + 1] = _("Tap the top of the screen to close.")
+      lines[#lines + 1] = _("Tap the top of the screen for the menu.")
       lines[#lines + 1] = _("Tap elsewhere to try again.")
     lines
 
@@ -294,6 +387,14 @@ Viewer = with InputContainer\extend
   .onResume = => true
   .onExit = => Gabc_engine.close!
 
+  -- ReaderUI:showReader broadcasts "ShowingReader" before showing another
+  -- document; FileManager and ReaderUI close themselves on it. A viewer must
+  -- do the same (and drop its top menu first), otherwise it would stay above
+  -- the newly opened book.
+  .onShowingReader = =>
+    @close_top_menu! if @top_menu
+    @onClose!
+
   .restore_rotation = =>
     return false unless @original_rotation
     return false if @rotation_restored
@@ -310,9 +411,13 @@ Viewer = with InputContainer\extend
   .onCloseWidget = =>
     @restore_rotation!
     @ges_events = {}
+    @close_top_menu! if @top_menu
     if @size_dialog
       UIManager\close @size_dialog
       @size_dialog = nil
+    if @nabc_dialog
+      UIManager\close @nabc_dialog
+      @nabc_dialog = nil
     @buffer = nil
     if @settings_icon
       @settings_icon\free!
@@ -326,14 +431,16 @@ Viewer = with InputContainer\extend
     pos = g.pos
     px = pos.x or pos[1]
     py = pos.y or pos[2]
-    -- Sans touche Retour, le haut de l'écran reste la sortie, même en erreur.
-    if @error
-      return @onClose! if py < TOP_STRIP
-      return @reopen!
+    -- Le haut ouvre le menu, y compris en erreur : on en sort par le
+    -- gestionnaire de fichiers ou le menu général. Ailleurs en erreur, on
+    -- relance l'ouverture.
+    if py < TOP_STRIP
+      @show_top_menu!
+      return true
+    return @reopen! if @error
     if @footer_visible and @pages > 0 and @in_icon_zone px, py
       @show_size_dialog!
       return true
-    return @onClose! if py < TOP_STRIP
     if @in_footer_zone px, py
       return @toggle_footer! unless @footer_visible
       rect = @bar_dimen!

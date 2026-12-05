@@ -10,12 +10,14 @@
 #           "sizes"      sélecteurs à 60/60 + bouton Apply, puis retour à 100/100
 #           "dialog"     ouvre le dialogue, capture, le referme
 #           "footer"     barre (clic à 75 %), appui long (masquer), clic (réafficher)
-#           "close"      ferme le visualiseur et vérifie la rotation restaurée
+#           "close"      tap en haut -> menu du haut, puis onglet gestionnaire
+#                        de fichiers : fermeture et rotation restaurée
 #           "history"    touche la première entrée de l'historique et vérifie la réouverture
 #           "open_extra" ouvre test/extra.gabc (hors corpus) et vérifie le rendu
 #           "open_nabc" ouvre un GABC du corpus à NABC et vérifie qu'il se rend
 #           "open_invalid" ouvre test/invalid.gabc, vérifie le message d'erreur
-#                         puis qu'un tap en haut ferme le visualiseur
+#                         le menu ouvert par un tap en haut et le retour au
+#                         gestionnaire de fichiers sans réouverture ni erreur Lua
 #
 # Le fichier ouvert est un .gabc du corpus, absolutisé via GABC_SMOKE_OPEN. Le
 # visualiseur s'ouvre comme le ferait un tap dans le gestionnaire de fichiers
@@ -116,7 +118,10 @@ end
 
 local function open_other(path)
   local viewer = find_viewer()
-  if viewer then viewer:onClose() end
+  if viewer then
+    if viewer.top_menu then viewer:close_top_menu() end
+    viewer:onClose()
+  end
   local fm = FileManager.instance
   if fm then fm:openFile(path) end
 end
@@ -221,6 +226,55 @@ local function write_footer_state(viewer, path)
       tostring(rect and rect.x or -1), tostring(rect and rect.w or -1),
       tostring(rect and rect.y or -1), tostring(nx or -1), tostring(ny or -1),
       tostring(expected), tostring(viewer.pages or -1), tostring(modal_count())))
+    f:close()
+  end
+end
+
+local function widget_in_stack(widget)
+  if not widget then return 0 end
+  for _, entry in ipairs(UIManager._window_stack) do
+    if entry.widget == widget then return 1 end
+  end
+  return 0
+end
+
+-- État du menu du haut, point de tap en haut et point sur l'icône du
+-- gestionnaire de fichiers, calculés depuis les widgets réellement à l'écran.
+local function write_top_menu_state(viewer, path)
+  local menu = viewer and viewer.top_menu
+  local container = viewer and viewer.top_menu_container
+  local icons = {}
+  for i, tab in ipairs(menu and menu.tab_item_table or {}) do
+    table.insert(icons, tab.icon or "?")
+  end
+  local top_x, top_y = -1, -1
+  if viewer then top_x, top_y = top_point(viewer) end
+  local file_x, file_y
+  if menu then
+    for i, tab in ipairs(menu.tab_item_table) do
+      if tab.icon == "appbar.filebrowser" then
+        local button = menu.bar and menu.bar.icon_widgets and menu.bar.icon_widgets[i]
+        local d = button and button.dimen
+        if d then
+          local cx, cy = d.x + d.w / 2, d.y + d.h / 2
+          file_x, file_y = tap_point_where(function(gx, gy)
+            return math.abs(gx - cx) <= 6 and math.abs(gy - cy) <= 6
+          end)
+        end
+      end
+    end
+  end
+  local fm = FileManager.instance
+  local f = io.open(path, "w")
+  if f then
+    f:write(string.format("%d %d %d %s %s %s %s %s %d %d %d\n",
+      container and widget_in_stack(container) or 0,
+      widget_in_stack(viewer), #icons,
+      tostring(top_x or -1), tostring(top_y or -1),
+      tostring(file_x or -1), tostring(file_y or -1),
+      #icons > 0 and table.concat(icons, ",") or "-",
+      viewer and viewer.error and 1 or 0, fm and widget_in_stack(fm) or 0,
+      viewer and viewer.parent_ui and viewer.parent_ui.menu and 1 or 0))
     f:close()
   end
 end
@@ -344,25 +398,28 @@ function Test:init()
       end
       if self.pending_name == "invalid" then
         self.invalid_rotation = viewer.original_rotation or -1
-        local tx, ty = top_point(viewer)
-        write_file("invalid_top_xy", string.format("%s %s\n",
-          tostring(tx or -1), tostring(ty or -1)))
       end
       self.pending_path = nil
       self.pending_name = nil
     end
     if viewer and not self.marked then
       self.marked = true
+      self.original_rotation = viewer.original_rotation or -1
       local p = G_reader_settings:readSetting("provider", {})
       write_file("provider_state", tostring(p.gabc) .. "\n")
+    end
+    -- Le visualiseur se ferme désormais par l'onglet gestionnaire de fichiers :
+    -- on note sa disparition pour l'étape "history".
+    if self.marked and not viewer and not self.closed_once then
+      self.closed_once = true
     end
     if self.closed_once and viewer and not self.reopened then
       self.reopened = true
       write_file("reopened", "yes\n")
     end
-    for _, name in ipairs({ "rotate", "rotation_reset", "sizes", "close",
-      "close_check", "dialog", "dialog_close", "footer_reset", "footer_state",
-      "footer_park", "history", "open_extra", "open_nabc", "open_invalid" }) do
+    for _, name in ipairs({ "rotate", "rotation_reset", "sizes", "close_check",
+      "dialog", "dialog_close", "footer_reset", "footer_state", "footer_park",
+      "topmenu_state", "history", "open_extra", "open_nabc", "open_invalid" }) do
       local path = ctrl .. "/" .. name
       local f = io.open(path, "r")
       if f then
@@ -376,17 +433,15 @@ function Test:init()
           Settings.save_rotation(Screen.DEVICE_ROTATED_UPRIGHT)
         elseif name == "sizes" then
           if viewer then sizes_via_dialog(viewer) end
-        elseif name == "close" then
-          local before = Screen:getRotationMode()
-          local original = viewer and viewer.original_rotation or -1
-          if viewer then
-            self.closed_once = true
-            viewer:onClose()
-          end
-          write_close_state(viewer, before, original)
         elseif name == "close_check" then
-          -- Vérifie la fermeture déjà faite (ici par un tap en haut).
-          write_close_state(viewer, Screen:getRotationMode(), self.invalid_rotation)
+          -- Vérifie la fermeture déjà faite par l'onglet gestionnaire de
+          -- fichiers du menu du haut (en cas d'erreur, on a mémorisé la
+          -- rotation d'origine à l'ouverture du GABC invalide).
+          local original = self.invalid_rotation or -1
+          if original < 0 then original = self.original_rotation or -1 end
+          write_close_state(viewer, Screen:getRotationMode(), original)
+        elseif name == "topmenu_state" then
+          write_top_menu_state(viewer, ctrl .. "/topmenu_state_out")
         elseif name == "dialog" then
           if viewer then viewer:show_size_dialog() end
         elseif name == "dialog_close" then
@@ -568,6 +623,13 @@ click() {
   NAV=$(( ${NAV:-0} + 1 ))
   shot "nav$NAV"
 }
+topmenu_read() {
+  rm -f "$CTRL/topmenu_state_out"
+  touch "$CTRL/topmenu_state"
+  i=0
+  while [ ! -s "$CTRL/topmenu_state_out" ] && [ $i -lt 10 ]; do sleep 1; i=$((i+1)); done
+  cat "$CTRL/topmenu_state_out" 2>/dev/null
+}
 footer_read() {
   rm -f "$CTRL/footer_state_out"
   touch "$CTRL/footer_state"
@@ -576,7 +638,8 @@ footer_read() {
   cat "$CTRL/footer_state_out" 2>/dev/null
 }
 
-# Contrôle partagé par "close" et par le tap en haut de "open_invalid".
+# Contrôle partagé par "close" et "open_invalid", tous deux fermés via l'onglet
+# gestionnaire de fichiers du menu du haut.
 check_closed() {
   if [ ! -s "$CTRL/close_state" ]; then
     echo "ÉCHEC : fermeture non confirmée" >&2; exit 1
@@ -701,8 +764,41 @@ run_step() {
       ;;
     close)
       rm -f "$CTRL/close_state"
-      touch "$CTRL/close"; sleep 2
+      BEFORE=$(topmenu_read)
+      [ -n "$BEFORE" ] || { echo "ÉCHEC : état du menu illisible" >&2; exit 1; }
+      set -- $BEFORE
+      if [ "$1" != "0" ] || [ "$2" != "1" ] || [ "$4" = "-1" ] || [ "$5" = "-1" ]; then
+        echo "ÉCHEC : état avant ouverture du menu du haut ($BEFORE)" >&2; exit 1
+      fi
+      TX=$4; TY=$5
+      xdotool mousemove "$TX" "$TY" click 1; sleep 2
+      OPEN=$(topmenu_read)
+      set -- $OPEN
+      if [ "$1" != "1" ] || [ "$2" != "1" ] || [ "$3" != "3" ] \
+         || [ "$6" = "-1" ] || [ "$7" = "-1" ] \
+         || [ "$8" != "appbar.settings,appbar.filebrowser,appbar.menu" ] \
+         || [ "${11}" != "1" ]; then
+        echo "ÉCHEC : tap en haut n'a pas ouvert le menu à 3 onglets ($OPEN)" >&2
+        exit 1
+      fi
+      echo "OK : tap en haut -> menu du haut à 3 onglets, vue conservée"
+      shot menu_haut
+      xdotool mousemove "$6" "$7" click 1; sleep 3
+      touch "$CTRL/close_check"; sleep 2
       check_closed
+      AFTER=$(topmenu_read)
+      set -- $AFTER
+      if [ "$1" != "0" ] || [ "$2" != "0" ] || [ "${10}" != "1" ]; then
+        echo "ÉCHEC : retour au gestionnaire de fichiers après fermeture ($AFTER)" >&2
+        exit 1
+      fi
+      if grep -q "Traceback\|attempt to\|luajit:\|stack traceback" "$LOG"; then
+        echo "ÉCHEC : erreur Lua après retour au gestionnaire de fichiers" >&2
+        grep -n -B1 -A8 "luajit:\|attempt to\|stack traceback" "$LOG" | head -40
+        exit 1
+      fi
+      echo "OK : onglet gestionnaire de fichiers -> vue fermée, rotation restaurée, FM actif"
+      shot menu_haut_filemanager
       ;;
     history)
       rm -f "$CTRL/history_xy" "$CTRL/reopened"
@@ -753,7 +849,7 @@ run_step() {
       shot nabc
       ;;
     open_invalid)
-      rm -f "$CTRL/invalid_state" "$CTRL/invalid_top_xy" "$CTRL/close_state"
+      rm -f "$CTRL/invalid_state" "$CTRL/close_state"
       touch "$CTRL/open_invalid"; sleep 5
       if [ ! -s "$CTRL/invalid_state" ]; then
         echo "ÉCHEC : GABC invalide non traité" >&2; exit 1
@@ -764,17 +860,43 @@ run_step() {
       fi
       echo "OK : GABC invalide -> message lisible, pas de plantage"
       shot invalide
-      # Sans touche Retour, un tap dans la bande du haut doit fermer le
-      # visualiseur au lieu de relancer l'ouverture qui échoue.
-      set -- $(cat "$CTRL/invalid_top_xy" 2>/dev/null)
-      if [ "$1" = "-1" ] || [ -z "${2:-}" ]; then
-        echo "ÉCHEC : point de tap en haut introuvable" >&2; exit 1
+      # En erreur, un tap dans la bande du haut ouvre le menu du haut : on en
+      # sort par l'onglet gestionnaire de fichiers, sans relancer l'ouverture.
+      INV=$(topmenu_read)
+      set -- $INV
+      if [ "$1" != "0" ] || [ "$2" != "1" ] || [ "$9" != "1" ] \
+         || [ "$4" = "-1" ] || [ "$5" = "-1" ]; then
+        echo "ÉCHEC : visualiseur en erreur avant le menu du haut ($INV)" >&2
+        exit 1
       fi
-      xdotool mousemove "$1" "$2" click 1; sleep 2
+      xdotool mousemove "$4" "$5" click 1; sleep 2
+      INVOPEN=$(topmenu_read)
+      set -- $INVOPEN
+      if [ "$1" != "1" ] || [ "$2" != "1" ] || [ "$3" != "3" ] \
+         || [ "$6" = "-1" ] || [ "$7" = "-1" ] \
+         || [ "$8" != "appbar.settings,appbar.filebrowser,appbar.menu" ] \
+         || [ "$9" != "1" ]; then
+        echo "ÉCHEC : tap en haut en erreur n'a pas ouvert le menu ($INVOPEN)" >&2
+        exit 1
+      fi
+      echo "OK : erreur + tap en haut -> menu à 3 onglets, pas de réouverture"
+      shot invalide_menu
+      xdotool mousemove "$6" "$7" click 1; sleep 3
       touch "$CTRL/close_check"; sleep 2
       check_closed
-      echo "OK : tap en haut en erreur -> visualiseur fermé, pas de réouverture"
-      shot invalide_ferme
+      AFTER=$(topmenu_read)
+      set -- $AFTER
+      if [ "$1" != "0" ] || [ "$2" != "0" ] || [ "${10}" != "1" ]; then
+        echo "ÉCHEC : retour au gestionnaire de fichiers depuis l'erreur ($AFTER)" >&2
+        exit 1
+      fi
+      if grep -q "Traceback\|attempt to\|luajit:\|stack traceback" "$LOG"; then
+        echo "ÉCHEC : erreur Lua après retour au gestionnaire de fichiers" >&2
+        grep -n -B1 -A8 "luajit:\|attempt to\|stack traceback" "$LOG" | head -40
+        exit 1
+      fi
+      echo "OK : onglet gestionnaire de fichiers -> fermé, pas de réouverture, FM actif"
+      shot invalide_filemanager
       ;;
     *) echo "étape inconnue : $*" >&2 ;;
   esac
