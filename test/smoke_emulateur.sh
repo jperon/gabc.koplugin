@@ -14,7 +14,8 @@
 #           "history"    touche la première entrée de l'historique et vérifie la réouverture
 #           "open_extra" ouvre test/extra.gabc (hors corpus) et vérifie le rendu
 #           "open_nabc" ouvre un GABC du corpus à NABC et vérifie qu'il se rend
-#           "open_invalid" ouvre test/invalid.gabc et vérifie le message d'erreur
+#           "open_invalid" ouvre test/invalid.gabc, vérifie le message d'erreur
+#                         puis qu'un tap en haut ferme le visualiseur
 #
 # Le fichier ouvert est un .gabc du corpus, absolutisé via GABC_SMOKE_OPEN. Le
 # visualiseur s'ouvre comme le ferait un tap dans le gestionnaire de fichiers
@@ -125,6 +126,17 @@ local function write_file(name, text)
   if f then f:write(text) f:close() end
 end
 
+local function write_close_state(viewer, before, original)
+  local after = Screen:getRotationMode()
+  local after_count = 0
+  for _, entry in ipairs(UIManager._window_stack) do
+    local w = entry.widget
+    if w and w.name == "gabc_viewer" then after_count = after_count + 1 end
+  end
+  write_file("close_state", string.format("%d %d %d %d\n",
+    original or -1, before, after, after_count))
+end
+
 local function viewer_state(viewer)
   local bb = viewer.buffer
   return string.format("%d %d %d %d %d %d %d %d %d %d",
@@ -163,6 +175,12 @@ local function band_point(viewer)
   return tap_point_where(function(gx, gy)
     return gx >= 10 and gx <= viewer.w - 10 and gy >= top + 5 and gy <= viewer.h - 5
       and not viewer:in_icon_zone(gx, gy)
+  end)
+end
+
+local function top_point(viewer)
+  return tap_point_where(function(gx, gy)
+    return gx >= 10 and gx <= viewer.w - 10 and gy >= 5 and gy < 50
   end)
 end
 
@@ -324,6 +342,12 @@ function Test:init()
         local has_nabc = Engine.svg and Engine.svg:find('class="nabc', 1, true)
         write_file("nabc_has_nabc", (has_nabc and "yes" or "no") .. "\n")
       end
+      if self.pending_name == "invalid" then
+        self.invalid_rotation = viewer.original_rotation or -1
+        local tx, ty = top_point(viewer)
+        write_file("invalid_top_xy", string.format("%s %s\n",
+          tostring(tx or -1), tostring(ty or -1)))
+      end
       self.pending_path = nil
       self.pending_name = nil
     end
@@ -336,9 +360,9 @@ function Test:init()
       self.reopened = true
       write_file("reopened", "yes\n")
     end
-    for _, name in ipairs({ "rotate", "rotation_reset", "sizes", "close", "dialog",
-      "dialog_close", "footer_reset", "footer_state", "footer_park", "history",
-      "open_extra", "open_nabc", "open_invalid" }) do
+    for _, name in ipairs({ "rotate", "rotation_reset", "sizes", "close",
+      "close_check", "dialog", "dialog_close", "footer_reset", "footer_state",
+      "footer_park", "history", "open_extra", "open_nabc", "open_invalid" }) do
       local path = ctrl .. "/" .. name
       local f = io.open(path, "r")
       if f then
@@ -353,20 +377,16 @@ function Test:init()
         elseif name == "sizes" then
           if viewer then sizes_via_dialog(viewer) end
         elseif name == "close" then
-          local original = viewer and viewer.original_rotation or -1
           local before = Screen:getRotationMode()
+          local original = viewer and viewer.original_rotation or -1
           if viewer then
             self.closed_once = true
             viewer:onClose()
           end
-          local after = Screen:getRotationMode()
-          local after_count = 0
-          for _, entry in ipairs(UIManager._window_stack) do
-            local w = entry.widget
-            if w and w.name == "gabc_viewer" then after_count = after_count + 1 end
-          end
-          write_file("close_state", string.format("%d %d %d %d\n",
-            original, before, after, after_count))
+          write_close_state(viewer, before, original)
+        elseif name == "close_check" then
+          -- Vérifie la fermeture déjà faite (ici par un tap en haut).
+          write_close_state(viewer, Screen:getRotationMode(), self.invalid_rotation)
         elseif name == "dialog" then
           if viewer then viewer:show_size_dialog() end
         elseif name == "dialog_close" then
@@ -556,6 +576,18 @@ footer_read() {
   cat "$CTRL/footer_state_out" 2>/dev/null
 }
 
+# Contrôle partagé par "close" et par le tap en haut de "open_invalid".
+check_closed() {
+  if [ ! -s "$CTRL/close_state" ]; then
+    echo "ÉCHEC : fermeture non confirmée" >&2; exit 1
+  fi
+  set -- $(cat "$CTRL/close_state")
+  if [ "$1" = "-1" ] || [ "$3" != "$1" ] || [ "$4" != "0" ]; then
+    echo "ÉCHEC : rotation d'origine non restaurée ($*)" >&2; exit 1
+  fi
+  echo "OK : visualiseur fermé, rotation $2 -> $3 restaurée ($1)"
+}
+
 run_step() {
   set -- $1
   case "$1" in
@@ -670,14 +702,7 @@ run_step() {
     close)
       rm -f "$CTRL/close_state"
       touch "$CTRL/close"; sleep 2
-      if [ ! -s "$CTRL/close_state" ]; then
-        echo "ÉCHEC : fermeture non confirmée" >&2; exit 1
-      fi
-      set -- $(cat "$CTRL/close_state")
-      if [ "$1" = "-1" ] || [ "$3" != "$1" ] || [ "$4" != "0" ]; then
-        echo "ÉCHEC : rotation d'origine non restaurée ($*)" >&2; exit 1
-      fi
-      echo "OK : visualiseur fermé, rotation $2 -> $3 restaurée ($1)"
+      check_closed
       ;;
     history)
       rm -f "$CTRL/history_xy" "$CTRL/reopened"
@@ -728,7 +753,7 @@ run_step() {
       shot nabc
       ;;
     open_invalid)
-      rm -f "$CTRL/invalid_state"
+      rm -f "$CTRL/invalid_state" "$CTRL/invalid_top_xy" "$CTRL/close_state"
       touch "$CTRL/open_invalid"; sleep 5
       if [ ! -s "$CTRL/invalid_state" ]; then
         echo "ÉCHEC : GABC invalide non traité" >&2; exit 1
@@ -739,6 +764,17 @@ run_step() {
       fi
       echo "OK : GABC invalide -> message lisible, pas de plantage"
       shot invalide
+      # Sans touche Retour, un tap dans la bande du haut doit fermer le
+      # visualiseur au lieu de relancer l'ouverture qui échoue.
+      set -- $(cat "$CTRL/invalid_top_xy" 2>/dev/null)
+      if [ "$1" = "-1" ] || [ -z "${2:-}" ]; then
+        echo "ÉCHEC : point de tap en haut introuvable" >&2; exit 1
+      fi
+      xdotool mousemove "$1" "$2" click 1; sleep 2
+      touch "$CTRL/close_check"; sleep 2
+      check_closed
+      echo "OK : tap en haut en erreur -> visualiseur fermé, pas de réouverture"
+      shot invalide_ferme
       ;;
     *) echo "étape inconnue : $*" >&2 ;;
   esac
