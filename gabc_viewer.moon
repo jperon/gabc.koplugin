@@ -60,8 +60,9 @@ Viewer = with InputContainer\extend
     @last_top_tab = 1
     @note_scale = Settings.get Settings.NOTE_KEY
     @text_scale = Settings.get Settings.TEXT_KEY
+    @nabc_scale = Settings.get Settings.NABC_KEY
     @footer_visible = Settings.get_footer_visible!
-    Gabc_engine.set_sizes @note_scale / 100, @text_scale / 100
+    Gabc_engine.set_sizes @note_scale / 100, @text_scale / 100, @nabc_scale / 100
     pages, err = Gabc_engine.open @path, @w, @h, @footer_height!,
       @margin_x, @margin_y
     if pages
@@ -104,7 +105,7 @@ Viewer = with InputContainer\extend
       @error = page_h or _("Cannot render this page")
 
   .reopen = =>
-    Gabc_engine.set_sizes @note_scale / 100, @text_scale / 100
+    Gabc_engine.set_sizes @note_scale / 100, @text_scale / 100, @nabc_scale / 100
     pages, err = Gabc_engine.open @path, @open_w, @open_h, @footer_height!,
       @margin_x, @margin_y
     unless pages
@@ -139,6 +140,14 @@ Viewer = with InputContainer\extend
     @size_dialog = Settings.show_dialog on_apply, (-> @size_dialog = nil), rotate_ctx
     true
 
+  .show_nabc_dialog = =>
+    viewer = @
+    on_apply = (nabc) ->
+      viewer.nabc_scale = nabc
+      viewer\apply_sizes!
+    @nabc_dialog = Settings.show_nabc_dialog on_apply, (-> @nabc_dialog = nil)
+    true
+
   -- KOReader's own "main" tab, from the UI that opened the viewer. FileManager
   -- and ReaderUI register their history/collection widgets with `ui = self`
   -- and register them through `ui.menu:registerToMainMenu`; setUpdateItemTable
@@ -164,6 +173,7 @@ Viewer = with InputContainer\extend
         icon: "appbar.settings"
         text: _("GABC")
         {text: _("Note and text size…"), callback: -> viewer\show_size_dialog!}
+        {text: _("NABC neume size…"), callback: -> viewer\show_nabc_dialog!}
         {text: _("Show/hide position bar"), callback: -> viewer\toggle_footer!}
       }
       {
@@ -405,6 +415,9 @@ Viewer = with InputContainer\extend
     if @size_dialog
       UIManager\close @size_dialog
       @size_dialog = nil
+    if @nabc_dialog
+      UIManager\close @nabc_dialog
+      @nabc_dialog = nil
     @buffer = nil
     if @settings_icon
       @settings_icon\free!

@@ -1,6 +1,7 @@
--- Persistent note/text size percentages, the viewer's rotation mode and the
--- visibility of its footer, stored in G_reader_settings under gabc_* keys.
--- Values are integers in percent; the engine receives note/100 and text/100.
+-- Persistent note/text/NABC size percentages, the viewer's rotation mode and
+-- the visibility of its footer, stored in G_reader_settings under gabc_* keys.
+-- Values are integers in percent; the engine receives note/100, text/100 and
+-- nabc/100.
 
 Blitbuffer = require "ffi/blitbuffer"
 ButtonTable = require "ui/widget/buttontable"
@@ -15,6 +16,7 @@ HorizontalGroup = require "ui/widget/horizontalgroup"
 MovableContainer = require "ui/widget/container/movablecontainer"
 NumberPickerWidget = require "ui/widget/numberpickerwidget"
 Size = require "ui/size"
+SpinWidget = require "ui/widget/spinwidget"
 TextWidget = require "ui/widget/textwidget"
 TitleBar = require "ui/widget/titlebar"
 UIManager = require "ui/uimanager"
@@ -26,12 +28,18 @@ Screen = Device.screen
 
 NOTE_KEY = "gabc_note_scale"
 TEXT_KEY = "gabc_text_scale"
+NABC_KEY = "gabc_nabc_scale"
 ROTATION_KEY = "gabc_rotation"
 FOOTER_KEY = "gabc_footer_visible"
 MIN_NOTE = 10
 MAX_NOTE = 400
 MIN_TEXT = 10
 MAX_TEXT = 300
+-- Les neumes NABC ont leur propre plage : ni les bornes ni le pas des
+-- réglages notes/texte ne leur conviennent (100 % = taille d'origine).
+MIN_NABC = 50
+MAX_NABC = 200
+NABC_STEP = 1
 STEP = 10
 DEFAULT = 100
 
@@ -46,6 +54,8 @@ ROTATION_MODES = {
 bounds = (key) ->
   if key == NOTE_KEY
     MIN_NOTE, MAX_NOTE
+  elseif key == NABC_KEY
+    MIN_NABC, MAX_NABC
   else
     MIN_TEXT, MAX_TEXT
 
@@ -283,8 +293,9 @@ SettingsDialog = with FocusManager\extend
     @build @left_widget\getValue!, @right_widget\getValue!
 
 M = {
-  :NOTE_KEY, :TEXT_KEY, :ROTATION_KEY, :FOOTER_KEY, :STEP, :DEFAULT
+  :NOTE_KEY, :TEXT_KEY, :NABC_KEY, :ROTATION_KEY, :FOOTER_KEY, :STEP, :DEFAULT
   :MIN_NOTE, :MAX_NOTE, :MIN_TEXT, :MAX_TEXT
+  :MIN_NABC, :MAX_NABC, :NABC_STEP
 
   bounds: bounds
 
@@ -299,6 +310,7 @@ M = {
   get: (key) -> clamp key, (G_reader_settings\readSetting key)
   get_note: -> M.get NOTE_KEY
   get_text: -> M.get TEXT_KEY
+  get_nabc: -> M.get NABC_KEY
 
   get_rotation: get_rotation
   next_rotation: next_rotation
@@ -314,6 +326,7 @@ M = {
 
   note_factor: -> M.get_note! / 100
   text_factor: -> M.get_text! / 100
+  nabc_factor: -> M.get_nabc! / 100
 
   -- One dialog for both sizes, shared by the viewer and the menu. `rotate_ctx`
   -- adds "Rotate 90°" only when a viewer is open.
@@ -348,6 +361,31 @@ M = {
     }
 
     dialog = SettingsDialog\new opts
+    UIManager\show dialog
+    dialog
+
+  -- A single spin widget for the NABC neumes, with its own bounds and step.
+  -- Same contract as show_dialog: Apply saves and redraws without closing.
+  show_nabc_dialog: (on_apply, on_close) ->
+    dialog = SpinWidget\new {
+      modal: true
+      title_text: _("NABC neume size")
+      value: M.get NABC_KEY
+      value_min: MIN_NABC
+      value_max: MAX_NABC
+      value_step: NABC_STEP
+      value_hold_step: NABC_STEP * 5
+      precision: "%1d"
+      unit: "%"
+      default_value: DEFAULT
+      keep_shown_on_apply: true
+      cancel_text: _("Close")
+      ok_text: _("Apply")
+      close_callback: on_close
+      callback: (spin) ->
+        nabc = M.save NABC_KEY, spin.value
+        on_apply nabc if on_apply
+    }
     UIManager\show dialog
     dialog
 }

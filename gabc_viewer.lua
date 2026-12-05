@@ -50,8 +50,9 @@ do
     self.last_top_tab = 1
     self.note_scale = Settings.get(Settings.NOTE_KEY)
     self.text_scale = Settings.get(Settings.TEXT_KEY)
+    self.nabc_scale = Settings.get(Settings.NABC_KEY)
     self.footer_visible = Settings.get_footer_visible()
-    Gabc_engine.set_sizes(self.note_scale / 100, self.text_scale / 100)
+    Gabc_engine.set_sizes(self.note_scale / 100, self.text_scale / 100, self.nabc_scale / 100)
     local pages, err = Gabc_engine.open(self.path, self.w, self.h, self:footer_height(), self.margin_x, self.margin_y)
     if pages then
       self.pages = pages
@@ -135,7 +136,7 @@ do
     end
   end
   _with_0.reopen = function(self)
-    Gabc_engine.set_sizes(self.note_scale / 100, self.text_scale / 100)
+    Gabc_engine.set_sizes(self.note_scale / 100, self.text_scale / 100, self.nabc_scale / 100)
     local pages, err = Gabc_engine.open(self.path, self.open_w, self.open_h, self:footer_height(), self.margin_x, self.margin_y)
     if not (pages) then
       self.error = err or _("Cannot open this GABC file")
@@ -181,6 +182,18 @@ do
     end), rotate_ctx)
     return true
   end
+  _with_0.show_nabc_dialog = function(self)
+    local viewer = self
+    local on_apply
+    on_apply = function(nabc)
+      viewer.nabc_scale = nabc
+      return viewer:apply_sizes()
+    end
+    self.nabc_dialog = Settings.show_nabc_dialog(on_apply, (function()
+      self.nabc_dialog = nil
+    end))
+    return true
+  end
   _with_0.main_menu_tab = function(self)
     local ui = self.parent_ui
     if not (ui and ui.menu) then
@@ -212,6 +225,12 @@ do
           text = _("Note and text size…"),
           callback = function()
             return viewer:show_size_dialog()
+          end
+        },
+        {
+          text = _("NABC neume size…"),
+          callback = function()
+            return viewer:show_nabc_dialog()
           end
         },
         {
@@ -536,6 +555,10 @@ do
     if self.size_dialog then
       UIManager:close(self.size_dialog)
       self.size_dialog = nil
+    end
+    if self.nabc_dialog then
+      UIManager:close(self.nabc_dialog)
+      self.nabc_dialog = nil
     end
     self.buffer = nil
     if self.settings_icon then
