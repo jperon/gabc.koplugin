@@ -393,4 +393,23 @@ svg_150 = Exsurge.render_svg fixed, 400,
 assert svg_150 != svg_100 and svg_150\find('class="nabc', 1, true),
   "nabc_scale 1.5 ne change pas le SVG du NABC"
 
+-- (15) Choix de la police NABC par le moteur : le même chant noté en St-Gall
+--      et en Laon doit se rendre sans ERR. Police de mesure factice : c'est le
+--      chemin Engine.render de la visionneuse qui est testé, pas Exsurge seul.
+stub "gabc_font", {
+  load: -> { family: "Fake", dictionary: {Regular: Exsurge.fakeFont} }
+  BASE_STAFF_INTERVAL: 12
+  BASE_TEXT_SIZE: 18
+}
+-- Tailles de base fixes pour ne pas dépendre du device factice des tests
+-- précédents : Engine.render les utilise telles quelles.
+Engine.set_base_sizes 12, 18
+for name in *{"nabc-stgall-18196.gabc", "nabc-laon-18198.gabc"}
+  source = read ROOT .. "/test/corpus/" .. name
+  got, got_lines, got_err = Engine.render source, 600
+  assert got and not got_err, "#{name}: rendu impossible: #{got_err}"
+  assert not got\find(">ERR<", 1, true), "#{name}: neumes non dessinés (ERR)"
+  assert got\find('class="nabc', 1, true), "#{name}: NABC absent du SVG"
+  assert got_lines and #got_lines >= 1, "#{name}: bornes de ligne absentes"
+
 print "viewer_spec: OK"

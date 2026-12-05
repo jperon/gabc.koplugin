@@ -471,4 +471,31 @@ local svg_150 = Exsurge.render_svg(fixed, 400, {
   nabc_scale = 1.5
 })
 assert(svg_150 ~= svg_100 and svg_150:find('class="nabc', 1, true), "nabc_scale 1.5 ne change pas le SVG du NABC")
+stub("gabc_font", {
+  load = function()
+    return {
+      family = "Fake",
+      dictionary = {
+        Regular = Exsurge.fakeFont
+      }
+    }
+  end,
+  BASE_STAFF_INTERVAL = 12,
+  BASE_TEXT_SIZE = 18
+})
+Engine.set_base_sizes(12, 18)
+local _list_2 = {
+  "nabc-stgall-18196.gabc",
+  "nabc-laon-18198.gabc"
+}
+for _index_0 = 1, #_list_2 do
+  local name = _list_2[_index_0]
+  source = read(ROOT .. "/test/corpus/" .. name)
+  local got_err
+  got, got_lines, got_err = Engine.render(source, 600)
+  assert(got and not got_err, tostring(name) .. ": rendu impossible: " .. tostring(got_err))
+  assert(not got:find(">ERR<", 1, true), tostring(name) .. ": neumes non dessinés (ERR)")
+  assert(got:find('class="nabc', 1, true), tostring(name) .. ": NABC absent du SVG")
+  assert(got_lines and #got_lines >= 1, tostring(name) .. ": bornes de ligne absentes")
+end
 return print("viewer_spec: OK")
