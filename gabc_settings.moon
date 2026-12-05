@@ -91,6 +91,8 @@ save_footer_visible = (visible) ->
   G_reader_settings\flush!
   value
 
+local ^  -- M est référencé par ses propres méthodes déclarées plus bas
+
 -- Same layout as KOReader's DoubleSpinWidget, with one extra "Rotate 90°"
 -- action and one picker per size field. Each field carries its own label,
 -- bounds, step, hold step and default.
@@ -150,10 +152,10 @@ SettingsDialog = with FocusManager\extend
       }
       @mergeLayoutInHorizontal widget
 
-    pickers = HorizontalGroup\new {
-      align: "center"
-      ...columns
-    }
+    picker_args = {align: "center"}
+    for column in *columns
+      table.insert picker_args, column
+    pickers = HorizontalGroup\new picker_args
 
     buttons = {}
     has_defaults = true

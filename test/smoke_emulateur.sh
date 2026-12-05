@@ -7,7 +7,7 @@
 #           "shot NOM"   capture -> $OUT/NOM.png
 #           "rotate"     bouton Rotate 90° du dialogue, rotation et re-rendu vérifiés
 #           "rotation_reset" remet la rotation mémorisée à 0 (ouvertures droites)
-#           "sizes"      sélecteurs à 60/60 + bouton Apply, puis retour à 100/100
+#           "sizes"      sélecteurs à 60/60/150 + bouton Apply, puis retour à 100/100/100
 #           "dialog"     ouvre le dialogue, capture, le referme
 #           "footer"     barre (clic à 75 %), appui long (masquer), clic (réafficher)
 #           "close"      tap en haut -> menu du haut, puis onglet gestionnaire
@@ -302,12 +302,13 @@ local function rotate_via_dialog(viewer)
   if dlg then dlg:onClose() end
 end
 
-local function set_picker(dlg, side, value)
-  local picker = side == "left" and dlg.left_widget or dlg.right_widget
+local function set_picker(dlg, index, value)
+  local picker = dlg.widgets and dlg.widgets[index]
   if not picker then return false end
   picker.value = value
   picker:update()
-  picker = side == "left" and dlg.left_widget or dlg.right_widget
+  -- update() reconstruit le dialogue : relire le sélecteur courant.
+  picker = dlg.widgets and dlg.widgets[index]
   return picker ~= nil and picker:getValue() == value
 end
 
@@ -331,22 +332,30 @@ local function sizes_via_dialog(viewer)
   local before_pages = viewer.pages or -1
   viewer:show_size_dialog()
   local dlg = viewer.size_dialog
-  local left_ok = set_picker(dlg, "left", 60)
-  local right_ok = set_picker(dlg, "right", 60)
+  local note_ok = set_picker(dlg, 1, 60)
+  local text_ok = set_picker(dlg, 2, 60)
+  local nabc_ok = set_picker(dlg, 3, 150)
   local clicked = click_apply(dlg)
+  local function value(index)
+    return dlg.widgets and dlg.widgets[index]
+      and tostring(dlg.widgets[index]:getValue()) or "-1"
+  end
   write_file("sizes_state", string.format(
-    "clicked=%s left=%s right=%s saved=%s/%s scales=%s/%s pages=%s/%s reengraved=%s\n",
-    tostring(clicked and left_ok and right_ok),
-    tostring(dlg.left_widget and dlg.left_widget:getValue() or -1),
-    tostring(dlg.right_widget and dlg.right_widget:getValue() or -1),
+    "clicked=%s pickers=%d title=%s note=%s text=%s nabc=%s saved=%s/%s/%s scales=%s/%s/%s pages=%s/%s reengraved=%s\n",
+    tostring(clicked and note_ok and text_ok and nabc_ok),
+    dlg.widgets and #dlg.widgets or -1, tostring(dlg.title_text),
+    value(1), value(2), value(3),
     tostring(G_reader_settings:readSetting(Settings.NOTE_KEY)),
     tostring(G_reader_settings:readSetting(Settings.TEXT_KEY)),
+    tostring(G_reader_settings:readSetting(Settings.NABC_KEY)),
     tostring(viewer.note_scale), tostring(viewer.text_scale),
+    tostring(viewer.nabc_scale),
     tostring(before_pages), tostring(viewer.pages),
     tostring(before_buffer ~= nil and viewer.buffer ~= nil
       and viewer.buffer ~= before_buffer)))
-  set_picker(dlg, "left", 100)
-  set_picker(dlg, "right", 100)
+  set_picker(dlg, 1, 100)
+  set_picker(dlg, 2, 100)
+  set_picker(dlg, 3, 100)
   click_apply(dlg)
   if dlg then dlg:onClose() end
 end
@@ -700,17 +709,22 @@ run_step() {
       fi
       STATE=$(cat "$CTRL/sizes_state")
       CLICKED=${STATE#clicked=}; CLICKED=${CLICKED%% *}
-      LEFT=$(echo "$STATE" | sed -n 's/.* left=\([0-9-]*\).*/\1/p')
-      RIGHT=$(echo "$STATE" | sed -n 's/.* right=\([0-9-]*\).*/\1/p')
+      PICKERS=$(echo "$STATE" | sed -n 's/.* pickers=\([0-9-]*\).*/\1/p')
+      TITLE=$(echo "$STATE" | sed -n 's/.* title=\([^ ]*\).*/\1/p')
+      NOTE=$(echo "$STATE" | sed -n 's/.* note=\([0-9-]*\).*/\1/p')
+      TEXT=$(echo "$STATE" | sed -n 's/.* text=\([0-9-]*\).*/\1/p')
+      NABC=$(echo "$STATE" | sed -n 's/.* nabc=\([0-9-]*\).*/\1/p')
       SAVED=$(echo "$STATE" | sed -n 's/.* saved=\([^ ]*\).*/\1/p')
       SCALES=$(echo "$STATE" | sed -n 's/.* scales=\([^ ]*\).*/\1/p')
       REENGRAVED=$(echo "$STATE" | sed -n 's/.* reengraved=\([^ ]*\).*/\1/p')
-      if [ "$CLICKED" != "true" ] || [ "$LEFT" != "60" ] || [ "$RIGHT" != "60" ] \
-         || [ "$SAVED" != "60/60" ] || [ "$SCALES" != "60/60" ] \
+      if [ "$CLICKED" != "true" ] || [ "$PICKERS" != "3" ] \
+         || [ "$TITLE" != "Sizes" ] || [ "$NOTE" != "60" ] \
+         || [ "$TEXT" != "60" ] || [ "$NABC" != "150" ] \
+         || [ "$SAVED" != "60/60/150" ] || [ "$SCALES" != "60/60/150" ] \
          || [ "$REENGRAVED" != "true" ]; then
         echo "ÉCHEC : Apply ou tailles incorrectes ($STATE)" >&2; exit 1
       fi
-      echo "OK : 60/60 appliqué via Apply, enregistré et page regravée"
+      echo "OK : 60/60/150 appliqué via Apply dans Sizes, enregistré et page regravée"
       shot sizes
       ;;
     footer)

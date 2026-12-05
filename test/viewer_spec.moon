@@ -180,9 +180,9 @@ assert (svg_default\find('class="dropCap"', 1, true) and
   not svg_none\find('class="dropCap"', 1, true)),
   "lettrine : présente par défaut, absente avec initial-style: 0"
 
--- (10) Le dialogue NABC enregistre le pourcentage avec ses bornes propres.
---      gabc_settings est chargé pour de vrai, avec des dépendances KOReader
---      factices : ni écran ni police ne sont nécessaires ici.
+-- (10) Le dialogue « Sizes » pilote les trois pourcentages, chacun avec ses
+--      bornes et son pas. gabc_settings est chargé pour de vrai, avec des
+--      dépendances KOReader factices : ni écran ni police ne sont nécessaires.
 values = {}
 _G.G_reader_settings = {
   readSetting: (_, key) -> values[key]
@@ -198,33 +198,75 @@ for name in *{
   "ui/widget/verticalgroup", "ui/widget/container/widgetcontainer"
 }
   stub name, {screen: {}}
-stub "ui/widget/focusmanager", {extend: -> {}}
-spin_opts = nil
-stub "ui/widget/spinwidget", {
-  new: (_, opts) ->
-    spin_opts = opts
-    {value: opts.value}
+dialog_class = nil
+stub "ui/widget/focusmanager", {extend: (fields) ->
+  -- Pas de mise en page réelle : on observe la configuration et les callbacks.
+  cls = nil  -- déclaré avant la closure pour qu'elle capture la bonne table
+  cls = {new: (_, opts) -> setmetatable(opts, {__index: cls})}
+  dialog_class = cls
+  cls
 }
 stub "ui/uimanager", {show: ->}
 package.loaded["gabc_settings"] = nil
 RealSettings = require "gabc_settings"
 assert RealSettings.NABC_KEY == "gabc_nabc_scale", "clé NABC inattendue"
-assert RealSettings.min_for(RealSettings.NABC_KEY) == 50 and
+assert RealSettings.min_for(RealSettings.NOTE_KEY) == 10 and
+  RealSettings.max_for(RealSettings.NOTE_KEY) == 400 and
+  RealSettings.min_for(RealSettings.TEXT_KEY) == 10 and
+  RealSettings.max_for(RealSettings.TEXT_KEY) == 300 and
+  RealSettings.min_for(RealSettings.NABC_KEY) == 50 and
   RealSettings.max_for(RealSettings.NABC_KEY) == 200,
-  "bornes NABC inattendues"
-assert RealSettings.get_nabc! == 100, "taille NABC par défaut != 100 %"
+  "bornes des trois tailles inattendues"
+assert RealSettings.get_note! == 100 and RealSettings.get_text! == 100 and
+  RealSettings.get_nabc! == 100, "tailles par défaut != 100 %"
+
+-- Remplacer build permet de vérifier Reset/Apply/Rotate sans widgets KOReader.
+built = nil
+dialog_class.build = (_, values) -> built = values
 applied = nil
-RealSettings.show_nabc_dialog (nabc) -> applied = nabc
-assert spin_opts and spin_opts.value_min == 50 and spin_opts.value_max == 200 and
-  spin_opts.value_step ~= RealSettings.STEP and spin_opts.unit == "%",
-  "dialogue NABC mal configuré"
-spin_opts.callback {value: 150}
-assert RealSettings.get_nabc! == 150 and applied == 150,
-  "le dialogue NABC n'a pas enregistré 150 %"
-assert RealSettings.save(RealSettings.NABC_KEY, 999) == 200 and
+dialog = RealSettings.show_dialog (note, text, nabc) -> applied = {note, text, nabc}
+assert dialog.title_text == "Sizes" and #dialog.fields == 3 and
+  dialog.fields[1].key == RealSettings.NOTE_KEY and
+  dialog.fields[2].key == RealSettings.TEXT_KEY and
+  dialog.fields[3].key == RealSettings.NABC_KEY,
+  "dialogue « Sizes » mal configuré"
+assert dialog.fields[1].min == 10 and dialog.fields[1].max == 400 and
+  dialog.fields[2].min == 10 and dialog.fields[2].max == 300 and
+  dialog.fields[3].min == 50 and dialog.fields[3].max == 200 and
+  dialog.fields[3].step == RealSettings.NABC_STEP and
+  dialog.fields[3].step ~= RealSettings.STEP and dialog.unit == "%",
+  "bornes ou pas des curseurs incorrects"
+
+dialog\reset_values!
+assert built and #built == 3 and built[1] == 100 and built[2] == 100 and
+  built[3] == 100, "Reset ne remet pas les trois tailles à 100 %"
+
+dialog.widgets = {
+  {getValue: -> 120}
+  {getValue: -> 90}
+  {getValue: -> 150}
+}
+dialog\apply!
+assert RealSettings.get_note! == 120 and RealSettings.get_text! == 90 and
+  RealSettings.get_nabc! == 150 and applied and applied[1] == 120 and
+  applied[2] == 90 and applied[3] == 150,
+  "Apply n'a pas enregistré puis transmis 120/90/150"
+assert built[1] == 120 and built[2] == 90 and built[3] == 150,
+  "Apply doit conserver le dialogue ouvert"
+
+rotated = 0
+rotate_dialog = RealSettings.show_dialog nil, nil, {on_rotate: -> rotated += 1}
+rotate_dialog.widgets = dialog.widgets
+rotate_dialog\rotate!
+assert rotated == 1 and built[3] == 150, "bouton Rotate 90° perdu"
+
+assert RealSettings.save(RealSettings.NOTE_KEY, 999) == 400 and
+  RealSettings.save(RealSettings.TEXT_KEY, 1) == 10 and
+  RealSettings.save(RealSettings.NABC_KEY, 999) == 200 and
   RealSettings.save(RealSettings.NABC_KEY, 1) == 50,
-  "bornes NABC non appliquées"
-RealSettings.save RealSettings.NABC_KEY, 100
+  "bornes des trois tailles non appliquées"
+for key in *{RealSettings.NOTE_KEY, RealSettings.TEXT_KEY, RealSettings.NABC_KEY}
+  RealSettings.save key, 100
 
 -- (11) Le haut de l'écran ouvre le menu à onglets, y compris en état d'erreur :
 --      sans touche Retour, c'est la seule issue. Ailleurs en erreur, le tap
@@ -257,9 +299,9 @@ stub "ui/uimanager", {setDirty: ->, close: ->, show: -> shown += 1}
 stub "gabc_settings", {
   NABC_KEY: "gabc_nabc_scale"
   get: -> 100
-  -- Simule l'application du dialogue : 150 % doit arriver au visualiseur.
-  show_nabc_dialog: (on_apply) ->
-    on_apply 150
+  -- Simule l'application du dialogue : 120/90/150 doivent arriver au viewer.
+  show_dialog: (on_apply) ->
+    on_apply 120, 90, 150
     {value: 150}
 }
 stub "gettext", (s) -> s
@@ -317,15 +359,22 @@ with_nabc = Exsurge.render_svg fixed, 400, nabcFont: "gregall"
 assert (with_nabc != naive and with_nabc\find('class="nabc', 1, true)),
   "le NABC n'est pas dessiné après ajout de l'en-tête"
 
--- (13) L'entrée de l'onglet GABC pilote le facteur du moteur : 150 % -> 1.5.
+-- (13) La seule entrée « Sizes… » pilote les trois facteurs du moteur.
 gabc_entries = [entry for entry in *tabs[1] when entry.text]
-assert (#gabc_entries == 3 and gabc_entries[1].text == "Note and text size…" and
-  gabc_entries[2].text == "NABC neume size…"),
-  "entrée « NABC neume size… » absente de l'onglet GABC"
+assert #gabc_entries == 2 and gabc_entries[1].text == "Sizes…" and
+  gabc_entries[2].text == "Show/hide position bar",
+  "l'onglet GABC doit contenir une seule entrée « Sizes… »"
+old_entry = false
+for entry in *gabc_entries
+  old_entry = true if entry.text\find "NABC neume size", 1, true
+assert not old_entry, "l'ancienne entrée « NABC neume size… » doit avoir disparu"
 Engine.set_sizes 1, 1, 1
-gabc_entries[2].callback!
-assert viewer.nabc_scale == 150 and Engine.nabc_scale == 1.5,
-  "150 % doit donner Gabc_engine.nabc_scale == 1.5, obtenu #{Engine.nabc_scale}"
+gabc_entries[1].callback!
+assert viewer.note_scale == 120 and viewer.text_scale == 90 and
+  viewer.nabc_scale == 150 and Engine.note_scale == 1.2 and
+  Engine.text_scale == 0.9 and Engine.nabc_scale == 1.5,
+  "120/90/150 doit donner 1.2/0.9/1.5 dans Gabc_engine, obtenu " ..
+    "#{Engine.note_scale}/#{Engine.text_scale}/#{Engine.nabc_scale}"
 
 -- (14) Le facteur change effectivement le SVG ; à 1 l'oracle reste intact.
 reference = read_svg "offertoire-ad-te-domine-nabc"

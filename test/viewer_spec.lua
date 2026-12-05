@@ -201,18 +201,19 @@ for _index_0 = 1, #_list_0 do
     screen = { }
   })
 end
+local dialog_class = nil
 stub("ui/widget/focusmanager", {
-  extend = function()
-    return { }
-  end
-})
-local spin_opts = nil
-stub("ui/widget/spinwidget", {
-  new = function(_, opts)
-    spin_opts = opts
-    return {
-      value = opts.value
+  extend = function(fields)
+    local cls = nil
+    cls = {
+      new = function(_, opts)
+        return setmetatable(opts, {
+          __index = cls
+        })
+      end
     }
+    dialog_class = cls
+    return cls
   end
 })
 stub("ui/uimanager", {
@@ -221,19 +222,63 @@ stub("ui/uimanager", {
 package.loaded["gabc_settings"] = nil
 local RealSettings = require("gabc_settings")
 assert(RealSettings.NABC_KEY == "gabc_nabc_scale", "clé NABC inattendue")
-assert(RealSettings.min_for(RealSettings.NABC_KEY) == 50 and RealSettings.max_for(RealSettings.NABC_KEY) == 200, "bornes NABC inattendues")
-assert(RealSettings.get_nabc() == 100, "taille NABC par défaut != 100 %")
+assert(RealSettings.min_for(RealSettings.NOTE_KEY) == 10 and RealSettings.max_for(RealSettings.NOTE_KEY) == 400 and RealSettings.min_for(RealSettings.TEXT_KEY) == 10 and RealSettings.max_for(RealSettings.TEXT_KEY) == 300 and RealSettings.min_for(RealSettings.NABC_KEY) == 50 and RealSettings.max_for(RealSettings.NABC_KEY) == 200, "bornes des trois tailles inattendues")
+assert(RealSettings.get_note() == 100 and RealSettings.get_text() == 100 and RealSettings.get_nabc() == 100, "tailles par défaut != 100 %")
+local built = nil
+dialog_class.build = function(_, values)
+  built = values
+end
 local applied = nil
-RealSettings.show_nabc_dialog(function(nabc)
-  applied = nabc
+local dialog = RealSettings.show_dialog(function(note, text, nabc)
+  applied = {
+    note,
+    text,
+    nabc
+  }
 end)
-assert(spin_opts and spin_opts.value_min == 50 and spin_opts.value_max == 200 and spin_opts.value_step ~= RealSettings.STEP and spin_opts.unit == "%", "dialogue NABC mal configuré")
-spin_opts.callback({
-  value = 150
+assert(dialog.title_text == "Sizes" and #dialog.fields == 3 and dialog.fields[1].key == RealSettings.NOTE_KEY and dialog.fields[2].key == RealSettings.TEXT_KEY and dialog.fields[3].key == RealSettings.NABC_KEY, "dialogue « Sizes » mal configuré")
+assert(dialog.fields[1].min == 10 and dialog.fields[1].max == 400 and dialog.fields[2].min == 10 and dialog.fields[2].max == 300 and dialog.fields[3].min == 50 and dialog.fields[3].max == 200 and dialog.fields[3].step == RealSettings.NABC_STEP and dialog.fields[3].step ~= RealSettings.STEP and dialog.unit == "%", "bornes ou pas des curseurs incorrects")
+dialog:reset_values()
+assert(built and #built == 3 and built[1] == 100 and built[2] == 100 and built[3] == 100, "Reset ne remet pas les trois tailles à 100 %")
+dialog.widgets = {
+  {
+    getValue = function()
+      return 120
+    end
+  },
+  {
+    getValue = function()
+      return 90
+    end
+  },
+  {
+    getValue = function()
+      return 150
+    end
+  }
+}
+dialog:apply()
+assert(RealSettings.get_note() == 120 and RealSettings.get_text() == 90 and RealSettings.get_nabc() == 150 and applied and applied[1] == 120 and applied[2] == 90 and applied[3] == 150, "Apply n'a pas enregistré puis transmis 120/90/150")
+assert(built[1] == 120 and built[2] == 90 and built[3] == 150, "Apply doit conserver le dialogue ouvert")
+local rotated = 0
+local rotate_dialog = RealSettings.show_dialog(nil, nil, {
+  on_rotate = function()
+    rotated = rotated + 1
+  end
 })
-assert(RealSettings.get_nabc() == 150 and applied == 150, "le dialogue NABC n'a pas enregistré 150 %")
-assert(RealSettings.save(RealSettings.NABC_KEY, 999) == 200 and RealSettings.save(RealSettings.NABC_KEY, 1) == 50, "bornes NABC non appliquées")
-RealSettings.save(RealSettings.NABC_KEY, 100)
+rotate_dialog.widgets = dialog.widgets
+rotate_dialog:rotate()
+assert(rotated == 1 and built[3] == 150, "bouton Rotate 90° perdu")
+assert(RealSettings.save(RealSettings.NOTE_KEY, 999) == 400 and RealSettings.save(RealSettings.TEXT_KEY, 1) == 10 and RealSettings.save(RealSettings.NABC_KEY, 999) == 200 and RealSettings.save(RealSettings.NABC_KEY, 1) == 50, "bornes des trois tailles non appliquées")
+local _list_1 = {
+  RealSettings.NOTE_KEY,
+  RealSettings.TEXT_KEY,
+  RealSettings.NABC_KEY
+}
+for _index_0 = 1, #_list_1 do
+  local key = _list_1[_index_0]
+  RealSettings.save(key, 100)
+end
 local shown = 0
 stub("ffi/blitbuffer", { })
 stub("device", {
@@ -308,8 +353,8 @@ stub("gabc_settings", {
   get = function()
     return 100
   end,
-  show_nabc_dialog = function(on_apply)
-    on_apply(150)
+  show_dialog = function(on_apply)
+    on_apply(120, 90, 150)
     return {
       value = 150
     }
@@ -387,9 +432,9 @@ local gabc_entries
 do
   local _accum_0 = { }
   local _len_0 = 1
-  local _list_1 = tabs[1]
-  for _index_0 = 1, #_list_1 do
-    local entry = _list_1[_index_0]
+  local _list_2 = tabs[1]
+  for _index_0 = 1, #_list_2 do
+    local entry = _list_2[_index_0]
     if entry.text then
       _accum_0[_len_0] = entry
       _len_0 = _len_0 + 1
@@ -397,10 +442,18 @@ do
   end
   gabc_entries = _accum_0
 end
-assert((#gabc_entries == 3 and gabc_entries[1].text == "Note and text size…" and gabc_entries[2].text == "NABC neume size…"), "entrée « NABC neume size… » absente de l'onglet GABC")
+assert(#gabc_entries == 2 and gabc_entries[1].text == "Sizes…" and gabc_entries[2].text == "Show/hide position bar", "l'onglet GABC doit contenir une seule entrée « Sizes… »")
+local old_entry = false
+for _index_0 = 1, #gabc_entries do
+  local entry = gabc_entries[_index_0]
+  if entry.text:find("NABC neume size", 1, true) then
+    old_entry = true
+  end
+end
+assert(not old_entry, "l'ancienne entrée « NABC neume size… » doit avoir disparu")
 Engine.set_sizes(1, 1, 1)
-gabc_entries[2].callback()
-assert(viewer.nabc_scale == 150 and Engine.nabc_scale == 1.5, "150 % doit donner Gabc_engine.nabc_scale == 1.5, obtenu " .. tostring(Engine.nabc_scale))
+gabc_entries[1].callback()
+assert(viewer.note_scale == 120 and viewer.text_scale == 90 and viewer.nabc_scale == 150 and Engine.note_scale == 1.2 and Engine.text_scale == 0.9 and Engine.nabc_scale == 1.5, "120/90/150 doit donner 1.2/0.9/1.5 dans Gabc_engine, obtenu " .. tostring(Engine.note_scale) .. "/" .. tostring(Engine.text_scale) .. "/" .. tostring(Engine.nabc_scale))
 local reference = read_svg("offertoire-ad-te-domine-nabc")
 local oracle = Exsurge.render_svg(offertoire, 400, {
   nabcFont = "gregall",

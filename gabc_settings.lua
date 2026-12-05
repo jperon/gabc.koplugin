@@ -94,7 +94,7 @@ save_footer_visible = function(visible)
   G_reader_settings:flush()
   return value
 end
-local SettingsDialog
+local SettingsDialog, M
 do
   local _with_0 = FocusManager:extend({
     modal = true
@@ -173,10 +173,14 @@ do
       }))
       self:mergeLayoutInHorizontal(widget)
     end
-    local pickers = HorizontalGroup:new({
-      align = "center",
-      ...(columns)
-    })
+    local picker_args = {
+      align = "center"
+    }
+    for _index_0 = 1, #columns do
+      local column = columns[_index_0]
+      table.insert(picker_args, column)
+    end
+    local pickers = HorizontalGroup:new(picker_args)
     local buttons = { }
     local has_defaults = true
     local _list_0 = self.fields
@@ -371,7 +375,7 @@ do
   end
   SettingsDialog = _with_0
 end
-local M = {
+M = {
   NOTE_KEY = NOTE_KEY,
   TEXT_KEY = TEXT_KEY,
   NABC_KEY = NABC_KEY,

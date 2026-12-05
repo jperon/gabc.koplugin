@@ -19,7 +19,7 @@ rouvrent dans le visualiseur.
 Tap à droite / swipe à gauche : page suivante ; tap à gauche / swipe à droite :
 page précédente ; appui long ailleurs : dialogue de réglages. Un tap dans la
 bande du haut ouvre le menu du haut de KOReader, comme dans les autres lecteurs
-: onglet GABC (« Note and text size… », « Show/hide position bar »),
+: onglet GABC (« Sizes… », « Show/hide position bar »),
 gestionnaire de fichiers et menu général ; c'est aussi la sortie en cas d'erreur,
 où un tap ailleurs relance l'ouverture. La touche Back ferme le visualiseur. Les
 systèmes ne se recouvrent pas et il n'y a pas de tailles par partie.
@@ -28,10 +28,11 @@ Le bas de l'écran affiche « page / pages », une barre de progression et
 l'icône de réglages. Un appui court sur la bande navigue au prorata de la
 position visée ; un appui long la masque (réglage mémorisé dans
 `gabc_footer_visible`) et un appui court la réaffiche. L'icône ouvre le
-dialogue « Note and text size » : tailles des notes et du texte en pourcents,
-**Reset**, **Rotate 90°**, **Close** et **Apply**. Les valeurs sont mémorisées
-dans `gabc_note_scale` et `gabc_text_scale` ; **Apply** rouvre le chant à la
-nouvelle échelle. La rotation est mémorisée dans `gabc_rotation` et KOReader
+dialogue « Sizes » : tailles des notes, du texte et des neumes NABC en
+pourcents, chacune avec ses bornes et son pas, **Reset**, **Rotate 90°**,
+**Close** et **Apply**. Les valeurs sont mémorisées dans `gabc_note_scale`,
+`gabc_text_scale` et `gabc_nabc_scale` ; **Apply** rouvre le chant aux trois
+échelles. La rotation est mémorisée dans `gabc_rotation` et KOReader
 retrouve son mode d'origine à la fermeture.
 
 Le moteur d'exsurge est porté dans `exsurge/` et le visualiseur grave le SVG à
@@ -39,9 +40,9 @@ la largeur utile de l'écran — largeur moins les marges (≈ 3 mm en haut, en 
 et sur les côtés) —, avec la mesure FreeType de la police que MuPDF dessine
 pour la famille `serif` (Nimbus Roman No9 L, le Times de KOReader). La
 pagination coupe entre deux lignes de chant à partir des bornes fournies par le
-moteur : aucune portée n'est tranchée en bas de page. Les tailles des notes et
-du texte du dialogue de réglages sont transmises à la gravure
-(`staff_interval` et `text_size`) ; le texte lyrique fait ≈ 1,35 fois
+moteur : aucune portée n'est tranchée en bas de page. Les trois tailles du
+dialogue de réglages sont transmises à la gravure (`staff_interval`,
+`text_size` et `nabc_scale`) ; le texte lyrique fait ≈ 1,35 fois
 l'interligne de portée, comme dans un livre de chant. Comme MuPDF ignore la
 feuille `<style>` d'un SVG, la taille et la famille de chaque classe de texte
 sont recopiées en attributs sur les éléments `<text>` avant le rendu (sans cela
