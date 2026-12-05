@@ -44,8 +44,11 @@ feuille `<style>` d'un SVG, la taille et la famille de chaque classe de texte
 sont recopiées en attributs sur les éléments `<text>` avant le rendu (sans cela
 les syllabes sortent minuscules). Le NABC de Gregorio est rendu avec ses
 polices (`exsurge/nabc/*`, SIL OFL 1.1) au-dessus et au-dessous de la portée ;
-les sauts de ligne peuvent être gloutons ou optimaux. Un GABC invalide affiche
-un message lisible au lieu de planter.
+les sauts de ligne peuvent être gloutons ou optimaux. L'en-tête GABC
+`initial-style:` commande la lettrine comme dans Gregorio : `0` la supprime,
+`1` (défaut, y compris sans en-tête) et `2` la gravent sur une ou deux lignes ;
+toute autre valeur vaut `1`. Un GABC invalide affiche un message lisible au lieu
+de planter.
 
 Tests : `sh test/run.sh` (pagination, moteur, messages d'erreur), puis
 `test/smoke_emulateur.sh` (Xvfb, jamais l'affichage de l'utilisateur). Le
