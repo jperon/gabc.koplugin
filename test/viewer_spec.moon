@@ -216,4 +216,19 @@ viewer\onTap nil, {pos: {x: 400, y: 500}}
 assert closed == 1 and reopened == 1,
   "tap au milieu en erreur doit relancer (closed=#{closed}, reopened=#{reopened})"
 
+-- (11) NABC sans en-tête : on ajoute nabc-lines: 1; et la police, sans toucher
+--      à un en-tête existant ni aux GABC sans NABC.
+offertoire = read ROOT .. "/test/offertoire-ad-te-domine.gabc"
+prefix = "nabc-lines: 1;\n"
+fixed, added = Engine.with_nabc_header offertoire
+assert added and fixed == prefix .. offertoire, "en-tête NABC non ajouté"
+nabc_corpus = read ROOT .. "/test/corpus/nabc-only.gabc"
+assert ((Engine.with_nabc_header nabc_corpus) == nabc_corpus),
+  "en-tête NABC existant modifié"
+assert ((Engine.with_nabc_header plain) == plain), "GABC sans NABC modifié"
+naive = Exsurge.render_svg offertoire, 400
+with_nabc = Exsurge.render_svg fixed, 400, nabcFont: "gregall"
+assert (with_nabc != naive and with_nabc\find('class="nabc', 1, true)),
+  "le NABC n'est pas dessiné après ajout de l'en-tête"
+
 print "viewer_spec: OK"

@@ -237,4 +237,16 @@ viewer:onTap(nil, {
   }
 })
 assert(closed == 1 and reopened == 1, "tap au milieu en erreur doit relancer (closed=" .. tostring(closed) .. ", reopened=" .. tostring(reopened) .. ")")
+local offertoire = read(ROOT .. "/test/offertoire-ad-te-domine.gabc")
+local prefix = "nabc-lines: 1;\n"
+local fixed, added = Engine.with_nabc_header(offertoire)
+assert(added and fixed == prefix .. offertoire, "en-tête NABC non ajouté")
+local nabc_corpus = read(ROOT .. "/test/corpus/nabc-only.gabc")
+assert(((Engine.with_nabc_header(nabc_corpus)) == nabc_corpus), "en-tête NABC existant modifié")
+assert(((Engine.with_nabc_header(plain)) == plain), "GABC sans NABC modifié")
+local naive = Exsurge.render_svg(offertoire, 400)
+local with_nabc = Exsurge.render_svg(fixed, 400, {
+  nabcFont = "gregall"
+})
+assert((with_nabc ~= naive and with_nabc:find('class="nabc', 1, true)), "le NABC n'est pas dessiné après ajout de l'en-tête")
 return print("viewer_spec: OK")
