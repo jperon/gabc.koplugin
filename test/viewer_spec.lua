@@ -237,6 +237,7 @@ local dialog = RealSettings.show_dialog(function(note, text, nabc)
   }
 end)
 assert(dialog.title_text == "Sizes" and #dialog.fields == 3 and dialog.fields[1].key == RealSettings.NOTE_KEY and dialog.fields[2].key == RealSettings.TEXT_KEY and dialog.fields[3].key == RealSettings.NABC_KEY, "dialogue « Sizes » mal configuré")
+assert(dialog.fields[1].text == "Notes" and dialog.fields[2].text == "Text" and dialog.fields[3].text == "NABC", "libellés des trois curseurs inattendus")
 assert(#dialog.values == 3 and dialog.values[1] == 100 and dialog.values[2] == 100 and dialog.values[3] == 100, "les trois valeurs courantes doivent être transmises au dialogue")
 assert(dialog.fields[1].min == 10 and dialog.fields[1].max == 400 and dialog.fields[2].min == 10 and dialog.fields[2].max == 300 and dialog.fields[3].min == 50 and dialog.fields[3].max == 200 and dialog.fields[3].step == RealSettings.NABC_STEP and dialog.fields[3].step ~= RealSettings.STEP and dialog.unit == "%", "bornes ou pas des curseurs incorrects")
 dialog:reset_values()

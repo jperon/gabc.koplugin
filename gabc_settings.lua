@@ -452,7 +452,7 @@ M = {
       },
       {
         key = NABC_KEY,
-        text = _("NABC neumes"),
+        text = _("NABC"),
         min = MIN_NABC,
         max = MAX_NABC,
         step = NABC_STEP,

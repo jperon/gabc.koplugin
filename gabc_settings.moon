@@ -324,7 +324,7 @@ M = {
         step: STEP, hold_step: STEP, default: DEFAULT}
       {key: TEXT_KEY, text: _("Text"), min: MIN_TEXT, max: MAX_TEXT,
         step: STEP, hold_step: STEP, default: DEFAULT}
-      {key: NABC_KEY, text: _("NABC neumes"), min: MIN_NABC, max: MAX_NABC,
+      {key: NABC_KEY, text: _("NABC"), min: MIN_NABC, max: MAX_NABC,
         step: NABC_STEP, hold_step: NABC_STEP * 5, default: DEFAULT}
     }
     values = {M.get(NOTE_KEY), M.get(TEXT_KEY), M.get(NABC_KEY)}
