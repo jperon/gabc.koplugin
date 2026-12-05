@@ -461,7 +461,9 @@ M = {
       }
     }
     local values = {
-      M.get(NOTE_KEY, M.get(TEXT_KEY, M.get(NABC_KEY)))
+      M.get(NOTE_KEY),
+      M.get(TEXT_KEY),
+      M.get(NABC_KEY)
     }
     local opts = {
       modal = true,

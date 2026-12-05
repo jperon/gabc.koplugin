@@ -327,7 +327,7 @@ M = {
       {key: NABC_KEY, text: _("NABC neumes"), min: MIN_NABC, max: MAX_NABC,
         step: NABC_STEP, hold_step: NABC_STEP * 5, default: DEFAULT}
     }
-    values = {M.get NOTE_KEY, M.get TEXT_KEY, M.get NABC_KEY}
+    values = {M.get(NOTE_KEY), M.get(TEXT_KEY), M.get(NABC_KEY)}
     opts = {
       modal: true
       title_text: _("Sizes")
