@@ -250,7 +250,9 @@ Viewer = with InputContainer\extend
       else
         current = candidate
     lines[#lines + 1] = current if current != ""
-    lines[#lines + 1] = _("Touch the screen to try again.") if #lines > 0
+    if #lines > 0
+      lines[#lines + 1] = _("Tap the top of the screen to close.")
+      lines[#lines + 1] = _("Tap elsewhere to try again.")
     lines
 
   .draw_error = (target, x, y) =>
@@ -262,7 +264,7 @@ Viewer = with InputContainer\extend
     target\paintRect x + 10, y + 40, @w - 20, box_h, Blitbuffer.COLOR_WHITE
     top = y + 40 + 12 + face.size
     for i, line in ipairs lines
-      color = if i == #lines then Blitbuffer.COLOR_DARK_GRAY else Blitbuffer.COLOR_BLACK
+      color = if i > #lines - 2 then Blitbuffer.COLOR_DARK_GRAY else Blitbuffer.COLOR_BLACK
       RenderText\renderUtf8Text target, x + 20, top + (i - 1) * line_h, face, line,
         true, false, color
 
@@ -321,10 +323,13 @@ Viewer = with InputContainer\extend
     true
 
   .onTap = (_, g) =>
-    return @reopen! if @error
     pos = g.pos
     px = pos.x or pos[1]
     py = pos.y or pos[2]
+    -- Sans touche Retour, le haut de l'écran reste la sortie, même en erreur.
+    if @error
+      return @onClose! if py < TOP_STRIP
+      return @reopen!
     if @footer_visible and @pages > 0 and @in_icon_zone px, py
       @show_size_dialog!
       return true

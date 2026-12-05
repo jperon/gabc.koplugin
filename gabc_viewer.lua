@@ -338,7 +338,8 @@ do
       lines[#lines + 1] = current
     end
     if #lines > 0 then
-      lines[#lines + 1] = _("Touch the screen to try again.")
+      lines[#lines + 1] = _("Tap the top of the screen to close.")
+      lines[#lines + 1] = _("Tap elsewhere to try again.")
     end
     return lines
   end
@@ -352,7 +353,7 @@ do
     local top = y + 40 + 12 + face.size
     for i, line in ipairs(lines) do
       local color
-      if i == #lines then
+      if i > #lines - 2 then
         color = Blitbuffer.COLOR_DARK_GRAY
       else
         color = Blitbuffer.COLOR_BLACK
@@ -437,12 +438,15 @@ do
     return true
   end
   _with_0.onTap = function(self, _, g)
-    if self.error then
-      return self:reopen()
-    end
     local pos = g.pos
     local px = pos.x or pos[1]
     local py = pos.y or pos[2]
+    if self.error then
+      if py < TOP_STRIP then
+        return self:onClose()
+      end
+      return self:reopen()
+    end
     if self.footer_visible and self.pages > 0 and self:in_icon_zone(px, py) then
       self:show_size_dialog()
       return true
