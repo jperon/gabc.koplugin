@@ -314,7 +314,13 @@ stub("device", {
     return false
   end
 })
-stub("ui/font", { })
+stub("ui/font", {
+  getFace = function()
+    return {
+      size = 12
+    }
+  end
+})
 stub("ui/geometry", {
   new = function(d)
     return d
@@ -325,7 +331,6 @@ stub("ui/gesturerange", {
     return { }
   end
 })
-stub("ui/widget/iconwidget", { })
 stub("ui/widget/infomessage", { })
 stub("ui/widget/container/inputcontainer", {
   extend = function(fields)
@@ -342,7 +347,15 @@ stub("ui/widget/touchmenu", {
     return d
   end
 })
-stub("ui/rendertext", { })
+stub("ui/rendertext", {
+  sizeUtf8Text = function()
+    return {
+      x = 20
+    }, {
+      renderUtf8Text = function() end
+    }
+  end
+})
 stub("ui/uimanager", {
   setDirty = function() end,
   close = function() end,
@@ -350,18 +363,98 @@ stub("ui/uimanager", {
     shown = shown + 1
   end
 })
-stub("gabc_settings", {
+local zones = {
+  DTAP_ZONE_MENU = {
+    x = 0,
+    y = 0,
+    w = 1,
+    h = 0.1
+  },
+  DTAP_ZONE_MENU_EXT = {
+    x = 0.25,
+    y = 0,
+    w = 0.5,
+    h = 0.2
+  }
+}
+_G.G_defaults = {
+  readSetting = function(_, key)
+    return zones[key]
+  end
+}
+values = {
+  gabc_note_scale = 100,
+  gabc_text_scale = 100,
+  gabc_nabc_scale = 100
+}
+local settings_stub = {
+  NOTE_KEY = "gabc_note_scale",
+  TEXT_KEY = "gabc_text_scale",
   NABC_KEY = "gabc_nabc_scale",
-  get = function()
-    return 100
+  get = function(key)
+    return values[key]
+  end,
+  get_footer_visible = function()
+    return true
+  end,
+  save_footer_visible = function(visible)
+    values.gabc_footer_visible = visible
   end,
   show_dialog = function(on_apply)
-    on_apply(120, 90, 150)
+    values.gabc_note_scale = 120
+    values.gabc_text_scale = 90
+    values.gabc_nabc_scale = 150
+    if on_apply then
+      on_apply(120, 90, 150)
+    end
     return {
       value = 150
     }
   end
-})
+}
+settings_stub.menu_items = function(on_change, rotate_ctx)
+  return {
+    {
+      text = "Sizes…",
+      callback = function()
+        return settings_stub.show_dialog((function()
+          if on_change then
+            return on_change("layout")
+          end
+        end))
+      end
+    },
+    {
+      text = "Reset sizes",
+      callback = function()
+        if on_change then
+          return on_change("layout")
+        end
+      end
+    },
+    {
+      text = "Rotate 90°",
+      callback = function()
+        if rotate_ctx and rotate_ctx.on_rotate then
+          return rotate_ctx.on_rotate()
+        end
+      end
+    },
+    {
+      text = "Show position bar",
+      checked_func = function()
+        return true, {
+          callback = function()
+            if on_change then
+              return on_change("visual")
+            end
+          end
+        }
+      end
+    }
+  }
+end
+stub("gabc_settings", settings_stub)
 stub("gettext", function(s)
   return s
 end)
@@ -374,6 +467,7 @@ viewer.footer_visible = false
 viewer.error = nil
 viewer.top_menu = nil
 viewer.top_menu_container = nil
+viewer.menu_zones = viewer:read_menu_zones()
 viewer.parent_ui = {
   menu = {
     tab_item_table = {
@@ -386,13 +480,20 @@ viewer.parent_ui = {
 }
 local closed = 0
 local reopened = 0
+local turned = 0
 viewer.onClose = function()
   closed = closed + 1
+end
+viewer.turn = function(_, delta)
+  turned = turned + delta
+  return true
 end
 viewer.reopen = function()
   reopened = reopened + 1
   return Engine.set_sizes((viewer.note_scale or 100) / 100, (viewer.text_scale or 100) / 100, (viewer.nabc_scale or 100) / 100)
 end
+assert(viewer.menu_zones[1] == zones.DTAP_ZONE_MENU and viewer.menu_zones[2] == zones.DTAP_ZONE_MENU_EXT, "les zones de menu doivent venir de G_defaults")
+assert(viewer:in_menu_zone(400, 180) and not viewer:in_menu_zone(30, 180) and not viewer:in_menu_zone(400, 300), "la zone étendue centrale doit descendre sous la bande du haut")
 viewer:onTap(nil, {
   pos = {
     x = 400,
@@ -403,6 +504,32 @@ local tabs = viewer.top_menu and viewer.top_menu.tab_item_table or { }
 assert(shown == 1 and closed == 0 and #tabs == 3 and tabs[1].icon == "appbar.settings" and tabs[2].icon == "appbar.filebrowser" and tabs[3].id == "main", "tap en haut doit ouvrir le menu à 3 onglets, pas fermer (shown=" .. tostring(shown) .. ", closed=" .. tostring(closed) .. ", tabs=" .. tostring(#tabs) .. ")")
 viewer.top_menu = nil
 viewer.top_menu_container = nil
+viewer:onTap(nil, {
+  pos = {
+    x = 400,
+    y = 180
+  }
+})
+assert(shown == 2 and turned == 0, "tap dans l'extension du menu doit ouvrir le menu")
+viewer.top_menu = nil
+viewer.top_menu_container = nil
+viewer:onTap(nil, {
+  pos = {
+    x = 30,
+    y = 180
+  }
+})
+assert(shown == 2 and turned == -1, "tap hors des zones de menu doit tourner la page")
+viewer:onSwipe(nil, {
+  direction = "south",
+  start_pos = {
+    x = 400,
+    y = 180
+  }
+})
+assert(shown == 3, "swipe vers le bas depuis la zone étendue doit ouvrir le menu")
+viewer.top_menu = nil
+viewer.top_menu_container = nil
 viewer.error = "GABC invalide"
 viewer:onTap(nil, {
   pos = {
@@ -410,14 +537,14 @@ viewer:onTap(nil, {
     y = 20
   }
 })
-assert(shown == 2 and closed == 0 and reopened == 0 and viewer.top_menu ~= nil, "tap en haut en erreur doit ouvrir le menu (shown=" .. tostring(shown) .. ", closed=" .. tostring(closed) .. ", reopened=" .. tostring(reopened) .. ")")
+assert(shown == 4 and closed == 0 and reopened == 0 and viewer.top_menu ~= nil, "tap en haut en erreur doit ouvrir le menu (shown=" .. tostring(shown) .. ", closed=" .. tostring(closed) .. ", reopened=" .. tostring(reopened) .. ")")
 viewer:onTap(nil, {
   pos = {
     x = 400,
     y = 500
   }
 })
-assert(reopened == 1 and shown == 2 and closed == 0, "tap au milieu en erreur doit relancer (closed=" .. tostring(closed) .. ", reopened=" .. tostring(reopened) .. ")")
+assert(reopened == 1 and shown == 4 and closed == 0, "tap au milieu en erreur doit relancer (closed=" .. tostring(closed) .. ", reopened=" .. tostring(reopened) .. ")")
 local offertoire = read(ROOT .. "/test/offertoire-ad-te-domine.gabc")
 local prefix = "nabc-lines: 1;\n"
 local fixed, added = Engine.with_nabc_header(offertoire)
@@ -430,6 +557,7 @@ local with_nabc = Exsurge.render_svg(fixed, 400, {
   nabcFont = "gregall"
 })
 assert((with_nabc ~= naive and with_nabc:find('class="nabc', 1, true)), "le NABC n'est pas dessiné après ajout de l'en-tête")
+assert(Viewer.get_settings_icon == nil and Viewer.icon_dimen == nil and Viewer.in_icon_zone == nil and Viewer.show_size_dialog == nil, "l'icône de réglages, sa zone de tap et son dialogue privé doivent avoir disparu")
 local gabc_entries
 do
   local _accum_0 = { }
@@ -444,7 +572,28 @@ do
   end
   gabc_entries = _accum_0
 end
-assert(#gabc_entries == 2 and gabc_entries[1].text == "Sizes…" and gabc_entries[2].text == "Show/hide position bar", "l'onglet GABC doit contenir une seule entrée « Sizes… »")
+local _list_2 = {
+  "Sizes…",
+  "Reset sizes",
+  "Rotate 90°",
+  "Show position bar"
+}
+for _index_0 = 1, #_list_2 do
+  local text = _list_2[_index_0]
+  do
+    local _accum_0 = { }
+    local _len_0 = 1
+    for _index_1 = 1, #gabc_entries do
+      local entry = gabc_entries[_index_1]
+      if entry.text == text then
+        _accum_0[_len_0] = entry
+        _len_0 = _len_0 + 1
+      end
+    end
+    found = _accum_0
+  end
+  assert(#found == 1, "réglage absent de l'onglet GABC: " .. tostring(text))
+end
 local old_entry = false
 for _index_0 = 1, #gabc_entries do
   local entry = gabc_entries[_index_0]
@@ -453,9 +602,55 @@ for _index_0 = 1, #gabc_entries do
   end
 end
 assert(not old_entry, "l'ancienne entrée « NABC neume size… » doit avoir disparu")
+local footers
+do
+  local _accum_0 = { }
+  local _len_0 = 1
+  for _index_0 = 1, #gabc_entries do
+    local entry = gabc_entries[_index_0]
+    if entry.text == "Show position bar" then
+      _accum_0[_len_0] = entry
+      _len_0 = _len_0 + 1
+    end
+  end
+  footers = _accum_0
+end
+assert(footers[1].checked_func, "Show position bar doit être une case à cocher")
 Engine.set_sizes(1, 1, 1)
-gabc_entries[1].callback()
+local sizes_entries
+do
+  local _accum_0 = { }
+  local _len_0 = 1
+  for _index_0 = 1, #gabc_entries do
+    local entry = gabc_entries[_index_0]
+    if entry.text == "Sizes…" then
+      _accum_0[_len_0] = entry
+      _len_0 = _len_0 + 1
+    end
+  end
+  sizes_entries = _accum_0
+end
+sizes_entries[1].callback()
 assert(viewer.note_scale == 120 and viewer.text_scale == 90 and viewer.nabc_scale == 150 and Engine.note_scale == 1.2 and Engine.text_scale == 0.9 and Engine.nabc_scale == 1.5, "120/90/150 doit donner 1.2/0.9/1.5 dans Gabc_engine, obtenu " .. tostring(Engine.note_scale) .. "/" .. tostring(Engine.text_scale) .. "/" .. tostring(Engine.nabc_scale))
+rotated = 0
+viewer.rotate_view = function()
+  rotated = rotated + 1
+end
+local rotation_entries
+do
+  local _accum_0 = { }
+  local _len_0 = 1
+  for _index_0 = 1, #gabc_entries do
+    local entry = gabc_entries[_index_0]
+    if entry.text == "Rotate 90°" then
+      _accum_0[_len_0] = entry
+      _len_0 = _len_0 + 1
+    end
+  end
+  rotation_entries = _accum_0
+end
+rotation_entries[1].callback()
+assert(rotated == 1, "l'entrée Rotate 90° doit agir sur le visualiseur ouvert")
 local reference = read_svg("offertoire-ad-te-domine-nabc")
 local oracle = Exsurge.render_svg(offertoire, 400, {
   nabcFont = "gregall",
@@ -484,12 +679,12 @@ stub("gabc_font", {
   BASE_TEXT_SIZE = 18
 })
 Engine.set_base_sizes(12, 18)
-local _list_2 = {
+local _list_3 = {
   "nabc-stgall-18196.gabc",
   "nabc-laon-18198.gabc"
 }
-for _index_0 = 1, #_list_2 do
-  local name = _list_2[_index_0]
+for _index_0 = 1, #_list_3 do
+  local name = _list_3[_index_0]
   source = read(ROOT .. "/test/corpus/" .. name)
   local got_err
   got, got_lines, got_err = Engine.render(source, 600)

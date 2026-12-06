@@ -17,23 +17,33 @@ Les fichiers ouverts avec succès entrent dans l'historique de KOReader et s'y
 rouvrent dans le visualiseur.
 
 Tap à droite / swipe à gauche : page suivante ; tap à gauche / swipe à droite :
-page précédente ; appui long ailleurs : dialogue de réglages. Un tap dans la
-bande du haut ouvre le menu du haut de KOReader, comme dans les autres lecteurs
-: onglet GABC (« Sizes… », « Show/hide position bar »),
-gestionnaire de fichiers et menu général ; c'est aussi la sortie en cas d'erreur,
-où un tap ailleurs relance l'ouverture. La touche Back ferme le visualiseur. Les
-systèmes ne se recouvrent pas et il n'y a pas de tailles par partie.
+page précédente. Un tap (ou un swipe vers le bas depuis la zone concernée) dans
+les zones de menu de KOReader ouvre le menu du haut, comme dans les autres
+lecteurs : onglet GABC, gestionnaire de fichiers et menu général. Ces zones
+viennent de `G_defaults` (`DTAP_ZONE_MENU` : bande haute pleine largeur,
+`DTAP_ZONE_MENU_EXT` : extension centrale plus haute), avec repli sur les
+valeurs par défaut de KOReader : elles sont proportionnelles à l'écran et
+suivent les réglages personnalisés de « Paramètres avancés ». C'est aussi la
+sortie en cas d'erreur, où un tap ailleurs relance l'ouverture. La touche Back
+ferme le visualiseur. Les systèmes ne se recouvrent pas et il n'y a pas de
+tailles par partie.
 
-Le bas de l'écran affiche « page / pages », une barre de progression et
-l'icône de réglages. Un appui court sur la bande navigue au prorata de la
+Le bas de l'écran affiche « page / pages » et une barre de progression, sans
+icône de réglages. Un appui court sur la bande navigue au prorata de la
 position visée ; un appui long la masque (réglage mémorisé dans
-`gabc_footer_visible`) et un appui court la réaffiche. L'icône ouvre le
-dialogue « Sizes » : tailles des notes, du texte et des neumes NABC en
-pourcents, chacune avec ses bornes et son pas, **Reset**, **Rotate 90°**,
-**Close** et **Apply**. Les valeurs sont mémorisées dans `gabc_note_scale`,
-`gabc_text_scale` et `gabc_nabc_scale` ; **Apply** rouvre le chant aux trois
-échelles. La rotation est mémorisée dans `gabc_rotation` et KOReader
-retrouve son mode d'origine à la fermeture.
+`gabc_footer_visible`) et un appui court la réaffiche.
+
+Tous les réglages sont dans le menu, plus dans le sous-menu « GABC settings »
+de **Outils → Plus d'outils → GABC viewer** : **Sizes…**, **Reset sizes**,
+**Rotate 90°** (uniquement avec un chant ouvert) et **Show position bar** (case
+à cocher). « Sizes… » ouvre le dialogue commun : tailles des notes, du texte
+et des neumes NABC en pourcents, chacune avec ses bornes et son pas, **Reset**,
+**Rotate 90°**, **Close** et **Apply**. Les valeurs sont mémorisées dans
+`gabc_note_scale`, `gabc_text_scale` et `gabc_nabc_scale` ; **Apply** rouvre le
+chant aux trois échelles. La rotation est mémorisée dans `gabc_rotation` et
+KOReader retrouve son mode d'origine à la fermeture. Un changement fait depuis
+le menu principal est diffusé au visualiseur ouvert, qui recharge les valeurs
+et réimprime ou regrave la page courante.
 
 Le moteur d'exsurge est porté dans `exsurge/` et le visualiseur grave le SVG à
 la largeur utile de l'écran — largeur moins les marges (≈ 3 mm en haut, en bas
@@ -56,8 +66,10 @@ groupes de notes avec `|` mais pas d'en-tête `nabc-lines:`, le visualiseur ajou
 toute autre valeur vaut `1`. Un GABC invalide affiche un message lisible au lieu
 de planter.
 
-Tests : `sh test/run.sh` (pagination, moteur, messages d'erreur),
-`luajit test/cache_spec.lua` (sidecars et `.lua` à jour, `moonc` requis) et
+Tests ciblés : `sh test/run.sh test/viewer_spec.lua test/gabc_menu_spec.lua`
+(zones de menu proportionnelles, menu sans bouton, chaque réglage présent dans
+le menu), `luajit test/cache_spec.lua` (sidecars et `.lua` à jour, `moonc`
+requis) et
 `test/loader_fallback.sh` (repli dans `/tmp`, luajit de l'émulateur), puis
 `test/smoke_emulateur.sh` (Xvfb, jamais l'affichage de l'utilisateur). Le
 smoke ouvre le corpus, un GABC hors corpus (`test/extra.gabc`), un GABC à NABC

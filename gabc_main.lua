@@ -1,5 +1,6 @@
 local DataStorage = require("datastorage")
 local DocumentRegistry = require("document/documentregistry")
+local Event = require("ui/event")
 local InfoMessage = require("ui/widget/infomessage")
 local PathChooser = require("ui/widget/pathchooser")
 local ReadHistory = require("readhistory")
@@ -12,6 +13,7 @@ local Settings = require("gabc_settings")
 local EXTENSIONS = {
   gabc = true
 }
+local active_viewer = nil
 local is_supported
 is_supported = function(path)
   if not (path) then
@@ -51,13 +53,29 @@ do
   _with_0.open_gabc = function(self, path)
     local plugin = self
     local Viewer = require("gabc_viewer")
-    return UIManager:show(Viewer:new({
+    local viewer = Viewer:new({
       path = path,
       parent_ui = self.ui,
       on_opened = function()
         return plugin:record_opened(path)
+      end,
+      on_closed = function()
+        return plugin:unregister_viewer(viewer)
       end
-    }))
+    })
+    self:register_viewer(viewer)
+    return UIManager:show(viewer)
+  end
+  _with_0.get_active_viewer = function(self)
+    return active_viewer
+  end
+  _with_0.register_viewer = function(self, viewer)
+    active_viewer = viewer
+  end
+  _with_0.unregister_viewer = function(self, viewer)
+    if active_viewer == viewer then
+      active_viewer = nil
+    end
   end
   _with_0.associate_type = function(self, suffix)
     local providers = G_reader_settings:readSetting("provider", { })
@@ -119,10 +137,32 @@ do
       timeout = 10
     }))
   end
-  _with_0.show_size_dialog = function(self)
-    return Settings.show_dialog()
+  _with_0.notify_settings = function(self, reason)
+    return UIManager:broadcastEvent(Event:new("GabcSettingsChanged", reason))
+  end
+  _with_0.rotate_gabc = function(self)
+    local viewer = self:get_active_viewer()
+    if viewer then
+      return viewer:rotate_view()
+    end
   end
   _with_0.addToMainMenu = function(self, menu_items)
+    local plugin = self
+    local settings = Settings.menu_items((function(reason)
+      return plugin:notify_settings(reason)
+    end), {
+      on_rotate = function()
+        return plugin:rotate_gabc()
+      end
+    })
+    for _index_0 = 1, #settings do
+      local item = settings[_index_0]
+      item.select_enabled_func = function()
+        if item.text == _("Rotate 90°") then
+          return plugin:get_active_viewer() ~= nil
+        end
+      end
+    end
     menu_items.gabc_viewer = {
       text = self.fullname,
       sorting_hint = "more_tools",
@@ -134,10 +174,8 @@ do
           end
         },
         {
-          text = _("Sizes…"),
-          callback = function()
-            return self:show_size_dialog()
-          end
+          text = _("GABC settings"),
+          sub_item_table = settings
         },
         {
           text = _("About / version"),

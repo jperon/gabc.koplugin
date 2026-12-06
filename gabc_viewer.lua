@@ -4,7 +4,6 @@ local Device = require("device")
 local Font = require("ui/font")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
-local IconWidget = require("ui/widget/iconwidget")
 local InfoMessage = require("ui/widget/infomessage")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local RenderText = require("ui/rendertext")
@@ -19,11 +18,41 @@ do
   local _obj_0 = math
   max, min = _obj_0.max, _obj_0.min
 end
-local TOP_STRIP = 60
-local ICON_SIZE = 32
-local ICON_NAME = "appbar.settings"
-local ICON_MARGIN = 14
-local ICON_TAP_FACTOR = 1.5
+local DEFAULT_MENU_ZONE = {
+  x = 0,
+  y = 0,
+  w = 1,
+  h = 1 / 8
+}
+local DEFAULT_MENU_ZONE_EXT = {
+  x = 1 / 4,
+  y = 0,
+  w = 2 / 4,
+  h = 1 / 5
+}
+local read_menu_zone
+read_menu_zone = function(key, fallback)
+  local defaults = G_defaults
+  if type(defaults) == "table" and type(defaults.readSetting) == "function" then
+    local zone = defaults:readSetting(key)
+    if type(zone) == "table" and zone.x and zone.y and zone.w and zone.h then
+      return zone
+    end
+  end
+  local ok, builtin = pcall(require, "defaults")
+  if ok and type(builtin) == "table" and type(builtin[key]) == "table" then
+    return builtin[key]
+  end
+  return fallback
+end
+local menu_zones
+menu_zones = function()
+  return {
+    read_menu_zone("DTAP_ZONE_MENU", DEFAULT_MENU_ZONE),
+    read_menu_zone("DTAP_ZONE_MENU_EXT", DEFAULT_MENU_ZONE_EXT)
+  }
+end
+local FOOTER_MARGIN = 14
 local BAR_HEIGHT = 3
 local MARGIN_DP = 15
 local Viewer
@@ -32,7 +61,11 @@ do
     name = "gabc_viewer",
     covers_fullscreen = true
   })
+  _with_0.read_menu_zones = function(self)
+    return menu_zones()
+  end
   _with_0.init = function(self)
+    self.menu_zones = self:read_menu_zones()
     self.original_rotation = Screen:getRotationMode()
     self.rotation_restored = false
     local saved_rotation = Settings.get_rotation()
@@ -164,23 +197,16 @@ do
     UIManager:setDirty(nil, "full")
     return true
   end
-  _with_0.show_size_dialog = function(self)
-    local viewer = self
-    local on_apply
-    on_apply = function(note, text, nabc)
-      viewer.note_scale = note
-      viewer.text_scale = text
-      viewer.nabc_scale = nabc
-      return viewer:apply_sizes()
+  _with_0.onGabcSettingsChanged = function(self, reason)
+    self.note_scale = Settings.get(Settings.NOTE_KEY)
+    self.text_scale = Settings.get(Settings.TEXT_KEY)
+    self.nabc_scale = Settings.get(Settings.NABC_KEY)
+    self.footer_visible = Settings.get_footer_visible()
+    if reason == "visual" then
+      UIManager:setDirty(self, "ui")
+      return true
     end
-    local rotate_ctx = {
-      on_rotate = function()
-        return viewer:rotate_view()
-      end
-    }
-    self.size_dialog = Settings.show_dialog(on_apply, (function()
-      self.size_dialog = nil
-    end), rotate_ctx)
+    self:apply_sizes()
     return true
   end
   _with_0.main_menu_tab = function(self)
@@ -206,23 +232,23 @@ do
       return true
     end
     local viewer = self
+    local settings = Settings.menu_items((function(reason)
+      return viewer:onGabcSettingsChanged(reason)
+    end), {
+      on_rotate = function()
+        return viewer:rotate_view()
+      end
+    })
+    local gabc_tab = {
+      icon = "appbar.settings",
+      text = _("GABC")
+    }
+    for _index_0 = 1, #settings do
+      local item = settings[_index_0]
+      table.insert(gabc_tab, item)
+    end
     local tab_item_table = {
-      {
-        icon = "appbar.settings",
-        text = _("GABC"),
-        {
-          text = _("Sizes…"),
-          callback = function()
-            return viewer:show_size_dialog()
-          end
-        },
-        {
-          text = _("Show/hide position bar"),
-          callback = function()
-            return viewer:toggle_footer()
-          end
-        }
-      },
+      gabc_tab,
       {
         icon = "appbar.filebrowser",
         text = _("File manager"),
@@ -309,27 +335,7 @@ do
     return true
   end
   _with_0.footer_height = function(self)
-    local size = max(Screen:scaleBySize(ICON_SIZE), Font:getFace("smallinfofont").size)
-    return size + ICON_MARGIN
-  end
-  _with_0.get_settings_icon = function(self)
-    if not (self.settings_icon) then
-      self.settings_icon = IconWidget:new({
-        icon = ICON_NAME,
-        width = Screen:scaleBySize(ICON_SIZE),
-        height = Screen:scaleBySize(ICON_SIZE)
-      })
-    end
-    return self.settings_icon
-  end
-  _with_0.icon_dimen = function(self)
-    local size = Screen:scaleBySize(ICON_SIZE)
-    return Geom:new({
-      x = self.w - size - ICON_MARGIN,
-      y = self.h - size - ICON_MARGIN,
-      w = size,
-      h = size
-    })
+    return Font:getFace("smallinfofont").size + FOOTER_MARGIN
   end
   _with_0.indicator_text = function(self)
     return tostring(self.page + 1) .. " / " .. tostring(self.pages)
@@ -343,9 +349,8 @@ do
     end
     local face = Font:getFace("smallinfofont")
     local width = math.floor((RenderText:sizeUtf8Text(0, self.w, face, self:indicator_text(), true)).x)
-    local icon = self:icon_dimen()
-    local left = math.floor(x + width + 2 * ICON_MARGIN + 5)
-    local right = math.floor(x + icon.x - ICON_MARGIN)
+    local left = math.floor(x + width + 2 * FOOTER_MARGIN + 5)
+    local right = math.floor(x + self.w - FOOTER_MARGIN)
     local bar_w = right - left
     if bar_w < 8 then
       return nil
@@ -353,7 +358,7 @@ do
     local bar_h = max(2, Screen:scaleBySize(BAR_HEIGHT))
     return Geom:new({
       x = left,
-      y = math.floor(y + icon.y + icon.h / 2 - bar_h / 2),
+      y = math.floor(y + self.h - FOOTER_MARGIN - bar_h / 2),
       w = bar_w,
       h = bar_h
     })
@@ -362,13 +367,10 @@ do
     local face = Font:getFace("smallinfofont")
     local text = self:indicator_text()
     local width = math.floor((RenderText:sizeUtf8Text(0, self.w, face, text, true)).x)
-    local left = x + ICON_MARGIN
-    local top = y + self.h - face.size - ICON_MARGIN
+    local left = x + FOOTER_MARGIN
+    local top = y + self.h - face.size - FOOTER_MARGIN
     target:paintRect(left - 5, top - 3, width + 10, face.size + 8, Blitbuffer.COLOR_WHITE)
     RenderText:renderUtf8Text(target, left, top + face.size, face, text, true, false, Blitbuffer.COLOR_BLACK)
-    local icon = self:get_settings_icon()
-    local dimen = self:icon_dimen()
-    icon:paintTo(target, x + dimen.x, y + dimen.y)
     local rect = self:bar_dimen(x, y)
     if not (rect) then
       return 
@@ -387,12 +389,31 @@ do
       return target:paintRect(rect.x + 1, rect.y + 1, fill_w, rect.h - 2, Blitbuffer.COLOR_DARK_GRAY)
     end
   end
-  _with_0.in_icon_zone = function(self, px, py)
-    local dimen = self:icon_dimen()
-    local half = dimen.w * ICON_TAP_FACTOR / 2
-    local cx = dimen.x + dimen.w / 2
-    local cy = dimen.y + dimen.h / 2
-    return math.abs(px - cx) <= half and math.abs(py - cy) <= half
+  _with_0.in_menu_zone = function(self, px, py)
+    if not (px ~= nil and py ~= nil) then
+      return false
+    end
+    local _list_0 = self.menu_zones
+    for _index_0 = 1, #_list_0 do
+      local zone = _list_0[_index_0]
+      local left = zone.x * self.w
+      local top = zone.y * self.h
+      local right = left + zone.w * self.w
+      local bottom = top + zone.h * self.h
+      if px >= left and px < right and py >= top and py < bottom then
+        return true
+      end
+    end
+    return false
+  end
+  _with_0.menu_gesture = function(self, g)
+    if not (g and g.direction == "south" and g.start_pos) then
+      return false
+    end
+    local pos = g.start_pos
+    local x = pos.x or pos[1]
+    local y = pos.y or pos[2]
+    return self:in_menu_zone(x, y)
   end
   _with_0.in_footer_zone = function(self, px, py)
     return py >= self.h - self:footer_height()
@@ -526,6 +547,9 @@ do
   end
   _with_0.onClose = function(self)
     self:restore_rotation()
+    if self.on_closed then
+      self:on_closed()
+    end
     UIManager:close(self)
     return true
   end
@@ -535,15 +559,7 @@ do
     if self.top_menu then
       self:close_top_menu()
     end
-    if self.size_dialog then
-      UIManager:close(self.size_dialog)
-      self.size_dialog = nil
-    end
     self.buffer = nil
-    if self.settings_icon then
-      self.settings_icon:free()
-      self.settings_icon = nil
-    end
     Gabc_engine.close()
     UIManager:setDirty(nil, "full")
     collectgarbage()
@@ -553,16 +569,12 @@ do
     local pos = g.pos
     local px = pos.x or pos[1]
     local py = pos.y or pos[2]
-    if py < TOP_STRIP then
+    if self:in_menu_zone(px, py) then
       self:show_top_menu()
       return true
     end
     if self.error then
       return self:reopen()
-    end
-    if self.footer_visible and self.pages > 0 and self:in_icon_zone(px, py) then
-      self:show_size_dialog()
-      return true
     end
     if self:in_footer_zone(px, py) then
       if not (self.footer_visible) then
@@ -582,6 +594,9 @@ do
     return self:turn(1)
   end
   _with_0.onSwipe = function(self, _, g)
+    if self:menu_gesture(g) then
+      return self:show_top_menu()
+    end
     local _exp_0 = g.direction
     if "west" == _exp_0 then
       self:turn(1)
@@ -599,7 +614,6 @@ do
         return self:toggle_footer()
       end
     end
-    self:show_size_dialog()
     return true
   end
   _with_0.onGabcClose = function(self)
