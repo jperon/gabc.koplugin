@@ -145,6 +145,42 @@ raw_parts = function(text)
   add("corpus", final or corpus)
   return parts
 end
+local without_initial
+without_initial = function(gabc)
+  local source = tostring(gabc)
+  local out = { }
+  local pos = 1
+  local in_header = true
+  local replaced = false
+  while pos <= #source do
+    local nl = source:find("\n", pos, true)
+    local stop = nl or (#source + 1)
+    local line = source:sub(pos, stop - 1)
+    if in_header and line:match("^[ \t]*%%+[ \t\r]*$") then
+      if not (replaced) then
+        out[#out + 1] = "initial-style: 0;"
+      end
+      out[#out + 1] = line
+      replaced = true
+      in_header = false
+    elseif in_header and line:match("^[ \t]*initial%-style[ \t]*:") then
+      if not (replaced) then
+        out[#out + 1] = "initial-style: 0;"
+        replaced = true
+      end
+    else
+      out[#out + 1] = line
+    end
+    if not (nl) then
+      break
+    end
+    pos = nl + 1
+  end
+  if not (replaced) then
+    table.insert(out, 1, "initial-style: 0;")
+  end
+  return table.concat(out, "\n")
+end
 local segment_rank
 segment_rank = function(candidate, prefs)
   local base = rank_of(candidate, prefs)
@@ -321,6 +357,9 @@ M.open = function(db_path)
         }
         if best and best.segments[i] then
           entry.gabc = best.segments[i].gabc
+          if not (i == 1) then
+            entry.gabc = without_initial(entry.gabc)
+          end
           entry.chant_id = best.id
         end
         out[#out + 1] = entry

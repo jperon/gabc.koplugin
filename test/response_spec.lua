@@ -1,6 +1,9 @@
 -- Répons découpé : API lookup_responsory sur une miniature de la base
 -- enrichie, construite à partir de GABC et de textes DO réels.
+package.loaded["gettext"] = function(s) return s end
+
 local lookup = require "gabc_lookup"
+local engine = require "gabc_engine"
 
 local root = arg[0]:match("^(.*)/[^/]+$") or "."
 root = root:match("^(.*)/test$") or "."
@@ -57,6 +60,38 @@ check(nat, "corpus,versus,repetitio,gloria,corpus", 13127, "Noël/Solesmes")
 assert(nat[2].text == "qui natus es de maria uirgine")
 assert(nat[2].gabc:match("initial%-style: 0;"), "lettrine au milieu du répons")
 assert(not nat[1].gabc:match("initial%-style: 0;"), "lettrine supprimée au début")
+
+-- Une seule lettrine par pièce : le premier corps est inchangé, le corps
+-- final porte un unique `initial-style: 0;` dans son en-tête (avant le %%).
+assert(not nat[1].gabc:match("initial%-style"), "en-tête du premier corps modifié")
+assert(nat[5].gabc, "corps final sans segment")
+local header = nat[5].gabc:match("^(.-)%%")
+assert(header and header:match("initial%-style: 0;"), "en-tête initial-style absent avant %%")
+local occurrences = 0
+for _ in nat[5].gabc:gmatch "initial%-style%s*:%s*0%s*;" do
+    occurrences = occurrences + 1
+end
+assert(occurrences == 1, "initial-style présent " .. occurrences .. " fois dans le corps final")
+assert((nat[5].gabc:gsub("initial%-style: 0;\n", "", 1)) == nat[1].gabc,
+    "corps final différent du premier hors en-tête")
+
+-- Les segments qui portaient déjà l'en-tête sont remplacés, pas doublés.
+for _, i in ipairs({2, 4}) do
+    local occurrences = 0
+    for _ in nat[i].gabc:gmatch "initial%-style%s*:%s*0%s*;" do
+        occurrences = occurrences + 1
+    end
+    assert(occurrences == 1, "en-tête initial-style dupliqué en position " .. i)
+end
+
+-- Le rendu du corps final n'a ni lettrine ni annotation de mode ; celui du
+-- premier corps garde les deux (l'annotation vient de `mode:8;` du segment).
+local final_svg = assert(engine.render(nat[5].gabc, 400))
+assert(not final_svg:find('class="dropCap"', 1, true), "lettrine sur le corps final")
+assert(not final_svg:find('class="annotation"', 1, true), "annotation sur le corps final")
+local first_svg = assert(engine.render(nat[1].gabc, 400))
+assert(first_svg:find('class="dropCap"', 1, true), "lettrine absente du premier corps")
+assert(first_svg:find('class="annotation"', 1, true), "annotation absente du premier corps")
 check(handle:lookup_responsory(NATUS, {"Solesmes 1961"}),
     "corpus,versus,repetitio,gloria,corpus", 13127, "Noël/couverture avant préférence")
 

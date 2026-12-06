@@ -110,6 +110,37 @@ raw_parts = (text) ->
   add "corpus", final or corpus
   parts
 
+-- Une seule lettrine par pièce : toute partie après la première reprend le
+-- corps avec `initial-style: 0;` (ce qui supprime aussi l'annotation de mode).
+-- La valeur existante est remplacée sur place avant le %% ; sinon l'en-tête
+-- est inséré juste avant le %%. Une valeur en trop est écartée, jamais
+-- doublée.
+without_initial = (gabc) ->
+  source = tostring gabc
+  out = {}
+  pos = 1
+  in_header = true
+  replaced = false
+  while pos <= #source
+    nl = source\find "\n", pos, true
+    stop = nl or (#source + 1)
+    line = source\sub pos, stop - 1
+    if in_header and line\match "^[ \t]*%%+[ \t\r]*$"
+      out[#out + 1] = "initial-style: 0;" unless replaced
+      out[#out + 1] = line
+      replaced = true
+      in_header = false
+    elseif in_header and line\match "^[ \t]*initial%-style[ \t]*:"
+      unless replaced
+        out[#out + 1] = "initial-style: 0;"
+        replaced = true
+    else
+      out[#out + 1] = line
+    break unless nl
+    pos = nl + 1
+  table.insert out, 1, "initial-style: 0;" unless replaced
+  table.concat out, "\n"
+
 -- Couverture d'abord, puis la règle du lookup v1 (préférence, proofread, id).
 segment_rank = (candidate, prefs) ->
   base = rank_of candidate, prefs
@@ -230,6 +261,7 @@ M.open = (db_path) ->
         entry = {kind: part.kind, text: part.text}
         if best and best.segments[i]
           entry.gabc = best.segments[i].gabc
+          entry.gabc = without_initial(entry.gabc) unless i == 1
           entry.chant_id = best.id
         out[#out + 1] = entry
       out

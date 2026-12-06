@@ -173,7 +173,10 @@ seconde partie `corpus`) ; `text` est toujours le texte normalisé. Une partie
 sans segment est rendue avec `gabc = nil` et `chant_id = nil` : c'est le texte
 à afficher tel quel (verset propre non noté, reprise non concordante). Aucune
 partie n'est cherchée à nouveau chez un autre chant : un **même chant** est
-choisi pour tout le répons.
+choisi pour tout le répons. Seule la première partie garde lettrine et
+annotation de mode : les suivantes (en pratique le corps final) reçoivent un
+GABC dont l'en-tête force `initial-style: 0;` (valeur existante remplacée sans
+doublon, avant le `%%`) ; le moteur ne grave alors ni lettrine ni annotation.
 
 La clé est calculée comme pour `lookup` (`text_key(normalize_text(text))`,
 genre `responsorium`). Si `response_parts` contient cette clé, son plan ordonné
