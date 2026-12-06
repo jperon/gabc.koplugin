@@ -63,8 +63,12 @@ groupes de notes avec `|` mais pas d'en-tête `nabc-lines:`, le visualiseur ajou
 `nabc-lines: 1;` avant la gravure pour que ce NABC soit dessiné. L'en-tête GABC
 `initial-style:` commande la lettrine comme dans Gregorio : `0` la supprime,
 `1` (défaut, y compris sans en-tête) et `2` la gravent sur une ou deux lignes ;
-toute autre valeur vaut `1`. Un GABC invalide affiche un message lisible au lieu
-de planter.
+toute autre valeur vaut `1`. Au-dessus de la lettrine, le visualiseur écrit
+l'annotation du GABC (`annotation:`, deux lignes au plus) ou, à défaut, le
+mode (`mode:`) en chiffres arabes comme dans les livres de Solesmes ; l'API
+`render_png` accepte `opts.mode` pour les GABC sans en-tête. Rien n'est écrit
+sans lettrine (`initial-style: 0`) ni pour un mode inconnu (`p`, `e`, `d`,
+vide). Un GABC invalide affiche un message lisible au lieu de planter.
 
 Tests ciblés : `sh test/run.sh test/viewer_spec.lua test/gabc_menu_spec.lua`
 (zones de menu proportionnelles, menu sans bouton, chaque réglage présent dans
