@@ -1,0 +1,78 @@
+-- Rendu PNG complet et cache disque, avec le luajit de l'émulateur.
+-- Le PNG est décodé par ffi/png : dimensions réelles et pixels non blancs.
+local ffi = require "ffi"
+require "ffi/loadlib"
+local api = require "gabc_api"
+local Png = require "ffi/png"
+
+local root = arg[0]:match("^(.*)/[^/]+$") or "."
+root = root:match("^(.*)/test$") or "."
+local cache_dir = root .. "/tmp/api-cache"
+os.execute("rm -rf '" .. cache_dir .. "'")
+os.execute("mkdir -p '" .. cache_dir .. "'")
+
+local gabc = "(c4) Al(f)le(f)lu(fg)ia.(g.) (::)\n"
+local opts = {width_px = 640, cache_dir = cache_dir}
+
+assert(api.available())
+local missing, err = api.render_png(gabc, {cache_dir = cache_dir})
+assert(missing == nil and err:match("width_px"))
+
+local function inspect(path)
+    local ok, image = Png.decodeFromFile(path, 1)
+    assert(ok, image)
+    assert(image.ncomp == 1, "le PNG doit être en niveaux de gris")
+    local data = ffi.cast("unsigned char*", image.data)
+    local dark = 0
+    for i = 0, image.width * image.height - 1 do
+        if data[i] < 250 then
+            dark = dark + 1
+        end
+    end
+    return image.width, image.height, dark
+end
+
+local path = api.render_png(gabc, opts)
+if not (path and path:sub(1, #cache_dir + 1) == cache_dir .. "/") then
+    error("chemin de cache inattendu: " .. tostring(path) .. " / " .. cache_dir)
+end
+local w, h, dark = inspect(path)
+assert(w == 640, "largeur " .. tostring(w))
+assert(h > 50, "hauteur " .. tostring(h))
+assert(dark > 100, "image uniformément blanche (" .. dark .. " pixels sombres)")
+print(string.format("render: PNG %dx%d, %d pixels sombres", w, h, dark))
+
+-- Un second appel identique ne refait pas le rendu.
+local f = assert(io.open(path, "wb"))
+f:write("SENTINELLE")
+f:close()
+local again = api.render_png(gabc, opts)
+assert(again == path, "nom de cache instable")
+f = assert(io.open(path, "rb"))
+local content = f:read("*a")
+f:close()
+assert(content == "SENTINELLE", "le rendu a été refait")
+print("cache: empreinte stable,second appel sans rendu")
+
+-- Après suppression, le rendu est rejoué et sert d'exemple conservé.
+os.remove(path)
+local fresh = api.render_png(gabc, opts)
+assert(fresh == path)
+local w2, h2, dark2 = inspect(fresh)
+assert(w2 == w and h2 == h and dark2 == dark)
+local src = assert(io.open(fresh, "rb"))
+local example = assert(io.open(root .. "/tmp/api-exemple.png", "wb"))
+example:write(src:read("*a"))
+src:close()
+example:close()
+
+-- Une autre échelle change l'empreinte ; un GABC invalide renvoie une erreur.
+local scaled = api.render_png(gabc, {
+    width_px = 640, cache_dir = cache_dir, note_scale = 1.5,
+})
+assert(scaled and scaled ~= path, "l'échelle doit faire partie de l'empreinte")
+local bad, bad_err = api.render_png("sans notes", opts)
+if not (bad == nil and bad_err) then
+    error("GABC sans note non refusé: " .. tostring(bad) .. " / " .. tostring(bad_err))
+end
+print("render: échelles et erreurs OK")

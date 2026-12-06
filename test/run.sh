@@ -12,6 +12,7 @@ LUA="${GABC_LUA:-$EMU/luajit}"
 PATHS="$ROOT/?.lua;$ROOT/?/init.lua;$ROOT/test/?.lua;$EMU/frontend/?.lua;$EMU/ffi/?.lua;$EMU/?.lua;$EMU/?/init.lua;$BUILD/common/?.lua;$BUILD/common/?/init.lua"
 CPATHS="$BUILD/?.so;$BUILD/libs/?.so;$BUILD/common/?.so;./?.so;/usr/local/lib/lua/5.1/?.so;/usr/local/lib/lua/5.1/loadall.so"
 export LD_LIBRARY_PATH="$BUILD/libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export FONTDIR="${FONTDIR:-$EMU/../../resources/fonts}"
 
 if [ "$#" -eq 0 ]; then
     set -- "$ROOT"/test/*_spec.lua
