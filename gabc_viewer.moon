@@ -1,8 +1,7 @@
 -- Full-screen GABC viewer: one paginated SVG slice at a time, rendered by
 -- MuPDF into a blitbuffer owned by gabc_engine. The same touch contract as
--- score_viewer: left/right turns, top strip opens KOReader's tabbed top menu,
--- long press opens the size dialog, bottom bar shows/navigates and can be
--- hidden.
+-- score_viewer: left/right turns, KOReader's own menu tap zones open the
+-- tabbed top menu, the bottom bar shows/navigates and can be hidden.
 
 Blitbuffer = require "ffi/blitbuffer"
 CenterContainer = require "ui/widget/container/centercontainer"
@@ -10,7 +9,6 @@ Device = require "device"
 Font = require "ui/font"
 Geom = require "ui/geometry"
 GestureRange = require "ui/gesturerange"
-IconWidget = require "ui/widget/iconwidget"
 InfoMessage = require "ui/widget/infomessage"
 InputContainer = require "ui/widget/container/inputcontainer"
 RenderText = require "ui/rendertext"
@@ -24,11 +22,29 @@ Screen = Device.screen
 
 import max, min from math
 
-TOP_STRIP = 60       -- tap there to open the KOReader-style top menu
-ICON_SIZE = 32
-ICON_NAME = "appbar.settings"
-ICON_MARGIN = 14
-ICON_TAP_FACTOR = 1.5
+-- KOReader's own menu tap zones, as ratios of the screen. They are read from
+-- G_defaults at runtime so a user who customised them in "Advanced settings"
+-- gets the same reach as in the reader. The fallbacks are KOReader's defaults.
+read_menu_zone = (key, fallback) ->
+  defaults = G_defaults
+  if type(defaults) == "table" and type(defaults.readSetting) == "function"
+    zone = defaults\readSetting key
+    return zone if type(zone) == "table" and zone.x and zone.y and zone.w and zone.h
+  -- Host-side tests (and older frontends without luadefaults) use the plain
+  -- defaults table; the runtime plugin always has G_defaults from reader.lua.
+  ok, builtin = pcall require, "defaults"
+  return builtin[key] if ok and type(builtin) == "table" and type(builtin[key]) == "table"
+  fallback
+
+menu_zones = ->
+  {
+    read_menu_zone "DTAP_ZONE_MENU", DEFAULT_MENU_ZONE
+    read_menu_zone "DTAP_ZONE_MENU_EXT", DEFAULT_MENU_ZONE_EXT
+  }
+
+DEFAULT_MENU_ZONE = {x: 0, y: 0, w: 1, h: 1 / 8}
+DEFAULT_MENU_ZONE_EXT = {x: 1 / 4, y: 0, w: 2 / 4, h: 1 / 5}
+FOOTER_MARGIN = 14   -- left/right inset of the location text and progress bar
 BAR_HEIGHT = 3
 -- Marge autour de la gravure, en dp (≈ 3 mm à 160 dpi sur l'émulateur) :
 -- la portée ne touche plus les bords et la clé n'est plus rognée.
@@ -42,7 +58,11 @@ Viewer = with InputContainer\extend
   -- receives every gesture first: it is above the file manager in the stack.
   covers_fullscreen: true
 
+  -- Kept as a method so a rotation or a test can reread the user's zones.
+  .read_menu_zones = => menu_zones!
+
   .init = =>
+    @menu_zones = @read_menu_zones!
     -- Remember KOReader's rotation; onClose restores it if we changed it.
     @original_rotation = Screen\getRotationMode!
     @rotation_restored = false
@@ -130,15 +150,18 @@ Viewer = with InputContainer\extend
     UIManager\setDirty nil, "full"
     true
 
-  .show_size_dialog = =>
-    viewer = @
-    on_apply = (note, text, nabc) ->
-      viewer.note_scale = note
-      viewer.text_scale = text
-      viewer.nabc_scale = nabc
-      viewer\apply_sizes!
-    rotate_ctx = {on_rotate: -> viewer\rotate_view!}
-    @size_dialog = Settings.show_dialog on_apply, (-> @size_dialog = nil), rotate_ctx
+  -- Menu changes are written to G_reader_settings by gabc_settings; the open
+  -- viewer then reloads all of them. "layout" re-engraves the page with the
+  -- new sizes, "visual" only repaints the footer.
+  .onGabcSettingsChanged = (reason) =>
+    @note_scale = Settings.get Settings.NOTE_KEY
+    @text_scale = Settings.get Settings.TEXT_KEY
+    @nabc_scale = Settings.get Settings.NABC_KEY
+    @footer_visible = Settings.get_footer_visible!
+    if reason == "visual"
+      UIManager\setDirty @, "ui"
+      return true
+    @apply_sizes!
     true
 
   -- KOReader's own "main" tab, from the UI that opened the viewer. FileManager
@@ -161,13 +184,19 @@ Viewer = with InputContainer\extend
   .show_top_menu = =>
     return true if @top_menu
     viewer = @
+    -- The same settings as the plugin's main-menu entry, plus "Rotate 90°",
+    -- which only makes sense while this viewer is open. Every control of the
+    -- old settings icon now lives here.
+    settings = Settings.menu_items ((reason) -> viewer\onGabcSettingsChanged reason),
+      {on_rotate: -> viewer\rotate_view!}
+    gabc_tab = {
+      icon: "appbar.settings"
+      text: _("GABC")
+    }
+    for item in *settings
+      table.insert gabc_tab, item
     tab_item_table = {
-      {
-        icon: "appbar.settings"
-        text: _("GABC")
-        {text: _("Sizes…"), callback: -> viewer\show_size_dialog!}
-        {text: _("Show/hide position bar"), callback: -> viewer\toggle_footer!}
-      }
+      gabc_tab
       {
         icon: "appbar.filebrowser"
         text: _("File manager")
@@ -239,24 +268,7 @@ Viewer = with InputContainer\extend
     true
 
   .footer_height = =>
-    size = max Screen\scaleBySize(ICON_SIZE), Font\getFace("smallinfofont").size
-    size + ICON_MARGIN
-
-  .get_settings_icon = =>
-    unless @settings_icon
-      @settings_icon = IconWidget\new
-        icon: ICON_NAME
-        width: Screen\scaleBySize ICON_SIZE
-        height: Screen\scaleBySize ICON_SIZE
-    @settings_icon
-
-  .icon_dimen = =>
-    size = Screen\scaleBySize ICON_SIZE
-    Geom\new
-      x: @w - size - ICON_MARGIN
-      y: @h - size - ICON_MARGIN
-      w: size
-      h: size
+    Font\getFace("smallinfofont").size + FOOTER_MARGIN
 
   .indicator_text = => "#{@page + 1} / #{@pages}"
 
@@ -264,15 +276,14 @@ Viewer = with InputContainer\extend
     face = Font\getFace "smallinfofont"
     width = math.floor (RenderText\sizeUtf8Text 0, @w, face,
       @indicator_text!, true).x
-    icon = @icon_dimen!
-    left = math.floor x + width + 2 * ICON_MARGIN + 5
-    right = math.floor x + icon.x - ICON_MARGIN
+    left = math.floor x + width + 2 * FOOTER_MARGIN + 5
+    right = math.floor x + @w - FOOTER_MARGIN
     bar_w = right - left
     return nil if bar_w < 8
     bar_h = max 2, Screen\scaleBySize(BAR_HEIGHT)
     Geom\new {
       x: left
-      y: math.floor(y + icon.y + icon.h / 2 - bar_h / 2)
+      y: math.floor(y + @h - FOOTER_MARGIN - bar_h / 2)
       w: bar_w
       h: bar_h
     }
@@ -281,14 +292,11 @@ Viewer = with InputContainer\extend
     face = Font\getFace "smallinfofont"
     text = @indicator_text!
     width = math.floor (RenderText\sizeUtf8Text 0, @w, face, text, true).x
-    left = x + ICON_MARGIN
-    top = y + @h - face.size - ICON_MARGIN
+    left = x + FOOTER_MARGIN
+    top = y + @h - face.size - FOOTER_MARGIN
     target\paintRect left - 5, top - 3, width + 10, face.size + 8, Blitbuffer.COLOR_WHITE
     RenderText\renderUtf8Text target, left, top + face.size, face, text,
       true, false, Blitbuffer.COLOR_BLACK
-    icon = @get_settings_icon!
-    dimen = @icon_dimen!
-    icon\paintTo target, x + dimen.x, y + dimen.y
     rect = @bar_dimen x, y
     return unless rect
     fraction = 0
@@ -305,12 +313,27 @@ Viewer = with InputContainer\extend
       target\paintRect rect.x + 1, rect.y + 1, fill_w, rect.h - 2,
         Blitbuffer.COLOR_DARK_GRAY
 
-  .in_icon_zone = (px, py) =>
-    dimen = @icon_dimen!
-    half = dimen.w * ICON_TAP_FACTOR / 2
-    cx = dimen.x + dimen.w / 2
-    cy = dimen.y + dimen.h / 2
-    math.abs(px - cx) <= half and math.abs(py - cy) <= half
+  -- KOReader's menu tap zones, in screen ratios. `DTAP_ZONE_MENU` is the wide
+  -- top band, `DTAP_ZONE_MENU_EXT` a taller central extension; both come from
+  -- G_defaults so customised zones keep their usual reach.
+  .in_menu_zone = (px, py) =>
+    return false unless px ~= nil and py ~= nil
+    for zone in *@menu_zones
+      left = zone.x * @w
+      top = zone.y * @h
+      right = left + zone.w * @w
+      bottom = top + zone.h * @h
+      return true if px >= left and px < right and py >= top and py < bottom
+    false
+
+  -- KOReader's usual menu gesture: a swipe down starting inside either menu
+  -- zone, not just a narrow fixed strip.
+  .menu_gesture = (g) =>
+    return false unless g and g.direction == "south" and g.start_pos
+    pos = g.start_pos
+    x = pos.x or pos[1]
+    y = pos.y or pos[2]
+    @in_menu_zone x, y
 
   .in_footer_zone = (px, py) =>
     py >= @h - @footer_height!
@@ -397,6 +420,7 @@ Viewer = with InputContainer\extend
 
   .onClose = =>
     @restore_rotation!
+    @on_closed! if @on_closed
     UIManager\close @
     true
 
@@ -404,13 +428,7 @@ Viewer = with InputContainer\extend
     @restore_rotation!
     @ges_events = {}
     @close_top_menu! if @top_menu
-    if @size_dialog
-      UIManager\close @size_dialog
-      @size_dialog = nil
     @buffer = nil
-    if @settings_icon
-      @settings_icon\free!
-      @settings_icon = nil
     Gabc_engine.close!
     UIManager\setDirty nil, "full"
     collectgarbage!
@@ -420,16 +438,14 @@ Viewer = with InputContainer\extend
     pos = g.pos
     px = pos.x or pos[1]
     py = pos.y or pos[2]
-    -- Le haut ouvre le menu, y compris en erreur : on en sort par le
-    -- gestionnaire de fichiers ou le menu général. Ailleurs en erreur, on
-    -- relance l'ouverture.
-    if py < TOP_STRIP
+    -- Les zones de menu de KOReader ouvrent le menu, y compris en erreur :
+    -- on en sort par le gestionnaire de fichiers ou le menu général.
+    -- Ailleurs en erreur, on relance l'ouverture. Tous les réglages sont dans
+    -- le menu ; la bande du bas ne sert qu'à la navigation et à l'affichage.
+    if @in_menu_zone px, py
       @show_top_menu!
       return true
     return @reopen! if @error
-    if @footer_visible and @pages > 0 and @in_icon_zone px, py
-      @show_size_dialog!
-      return true
     if @in_footer_zone px, py
       return @toggle_footer! unless @footer_visible
       rect = @bar_dimen!
@@ -442,18 +458,20 @@ Viewer = with InputContainer\extend
     @turn 1
 
   .onSwipe = (_, g) =>
+    return @show_top_menu! if @menu_gesture g
     switch g.direction
       when "west" then @turn 1
       when "east" then @turn(-1)
     true
 
   .onHold = (_, g) =>
+    -- Un appui long sur la barre visible la masque ; les réglages sont dans
+    -- le menu, pas dans un appui long ailleurs sur la page.
     if g and g.pos
       pos = g.pos
       px = pos.x or pos[1]
       py = pos.y or pos[2]
       return @toggle_footer! if @footer_visible and @in_footer_zone px, py
-    @show_size_dialog!
     true
 
   .onGabcClose = => @onClose!

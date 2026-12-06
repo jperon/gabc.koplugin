@@ -316,6 +316,13 @@ M = {
   text_factor: -> M.get_text! / 100
   nabc_factor: -> M.get_nabc! / 100
 
+  -- Same reset as the dialog's "Reset" button, for the menus: one call
+  -- restores all three sizes and reports the layout change to an open viewer.
+  reset_sizes: (on_change) ->
+    for key in *{NOTE_KEY, TEXT_KEY, NABC_KEY}
+      M.save key, DEFAULT
+    on_change "layout" if on_change
+
   -- One dialog for all three sizes, shared by the viewer and the menu.
   -- `rotate_ctx` adds "Rotate 90°" only when a viewer is open.
   show_dialog: (on_apply, on_close, rotate_ctx) ->
@@ -349,6 +356,37 @@ M = {
     dialog = SettingsDialog\new opts
     UIManager\show dialog
     dialog
+
+  -- Shared menu items for the plugin's main-menu entry and the viewer's GABC
+  -- tab. `on_change(reason)` is "layout" when the engraved page must be
+  -- rebuilt, "visual" for the footer only. `rotate_ctx` only supplies an
+  -- action while a viewer is open; the main menu disables that item otherwise.
+  menu_items: (on_change, rotate_ctx) ->
+    items = {
+      {
+        text: _("Sizes…")
+        callback: ->
+          apply = -> on_change "layout" if on_change
+          M.show_dialog apply, nil, rotate_ctx
+      }
+      {
+        text: _("Reset sizes")
+        callback: -> M.reset_sizes on_change
+      }
+    }
+    table.insert items, {
+      text: _("Rotate 90°")
+      select_enabled_func: -> rotate_ctx ~= nil and rotate_ctx.on_rotate ~= nil
+      callback: -> rotate_ctx.on_rotate! if rotate_ctx and rotate_ctx.on_rotate
+    }
+    table.insert items, {
+      text: _("Show position bar")
+      checked_func: -> M.get_footer_visible!
+      callback: ->
+        M.save_footer_visible not M.get_footer_visible!
+        on_change "visual" if on_change
+    }
+    items
 }
 
 return M

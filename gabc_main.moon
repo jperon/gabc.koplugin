@@ -4,6 +4,7 @@
 
 DataStorage = require "datastorage"
 DocumentRegistry = require "document/documentregistry"
+Event = require "ui/event"
 InfoMessage = require "ui/widget/infomessage"
 PathChooser = require "ui/widget/pathchooser"
 ReadHistory = require "readhistory"
@@ -17,6 +18,11 @@ Settings = require "gabc_settings"
 EXTENSIONS = {
   gabc: true
 }
+
+-- The open viewer is the target of the menu's "Rotate 90°" entry and is
+-- cleared when it closes, so a stale widget is never reused after the engine
+-- has stopped.
+active_viewer = nil
 
 is_supported = (path) ->
   return false unless path
@@ -48,13 +54,23 @@ Gabc = with WidgetContainer\extend
   .open_gabc = (path) =>
     plugin = @
     Viewer = require "gabc_viewer"
-    UIManager\show Viewer\new
+    viewer = Viewer\new
       path: path
       -- The top menu's general tab is built from the UI that opened the
       -- viewer: FileManager and ReaderUI register their main-menu widgets
       -- with `ui = self`, so history/favorites callbacks keep working.
       parent_ui: @ui
       on_opened: -> plugin\record_opened path
+      on_closed: -> plugin\unregister_viewer viewer
+    @register_viewer viewer
+    UIManager\show viewer
+
+  .get_active_viewer = => active_viewer
+
+  .register_viewer = (viewer) => active_viewer = viewer
+
+  .unregister_viewer = (viewer) =>
+    active_viewer = nil if active_viewer == viewer
 
   -- The same key and shape as the global choice of "Open with…".
   .associate_type = (suffix) =>
@@ -101,18 +117,29 @@ Gabc = with WidgetContainer\extend
       modal: true
       timeout: 10
 
-  .show_size_dialog = => Settings.show_dialog!
+  -- Menu changes are written to G_reader_settings by gabc_settings; a viewer
+  -- that is open reloads them from the broadcast. Without a viewer the event
+  -- reaches nobody and the value is ready for the next file.
+  .notify_settings = (reason) =>
+    UIManager\broadcastEvent Event\new "GabcSettingsChanged", reason
+
+  .rotate_gabc = =>
+    viewer = @get_active_viewer!
+    viewer\rotate_view! if viewer
 
   .addToMainMenu = (menu_items) =>
+    plugin = @
+    settings = Settings.menu_items ((reason) -> plugin\notify_settings reason),
+      {on_rotate: -> plugin\rotate_gabc!}
+    -- Rotation needs an open viewer; the viewer's own GABC tab always has one.
+    for item in *settings
+      item.select_enabled_func = -> plugin\get_active_viewer! != nil if item.text == _("Rotate 90°")
     menu_items.gabc_viewer =
       text: @fullname
       sorting_hint: "more_tools"
       sub_item_table: {
         {text: _("Open a GABC file…"), callback: -> @choose_file!}
-        {
-          text: _("Sizes…")
-          callback: -> @show_size_dialog!
-        }
+        {text: _("GABC settings"), sub_item_table: settings}
         {text: _("About / version"), callback: -> @about!}
       }
 

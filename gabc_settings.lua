@@ -430,6 +430,20 @@ M = {
   nabc_factor = function()
     return M.get_nabc() / 100
   end,
+  reset_sizes = function(on_change)
+    local _list_0 = {
+      NOTE_KEY,
+      TEXT_KEY,
+      NABC_KEY
+    }
+    for _index_0 = 1, #_list_0 do
+      local key = _list_0[_index_0]
+      M.save(key, DEFAULT)
+    end
+    if on_change then
+      return on_change("layout")
+    end
+  end,
   show_dialog = function(on_apply, on_close, rotate_ctx)
     local fields = {
       {
@@ -488,6 +502,52 @@ M = {
     local dialog = SettingsDialog:new(opts)
     UIManager:show(dialog)
     return dialog
+  end,
+  menu_items = function(on_change, rotate_ctx)
+    local items = {
+      {
+        text = _("Sizes…"),
+        callback = function()
+          local apply
+          apply = function()
+            if on_change then
+              return on_change("layout")
+            end
+          end
+          return M.show_dialog(apply, nil, rotate_ctx)
+        end
+      },
+      {
+        text = _("Reset sizes"),
+        callback = function()
+          return M.reset_sizes(on_change)
+        end
+      }
+    }
+    table.insert(items, {
+      text = _("Rotate 90°"),
+      select_enabled_func = function()
+        return rotate_ctx ~= nil and rotate_ctx.on_rotate ~= nil
+      end,
+      callback = function()
+        if rotate_ctx and rotate_ctx.on_rotate then
+          return rotate_ctx.on_rotate()
+        end
+      end
+    })
+    table.insert(items, {
+      text = _("Show position bar"),
+      checked_func = function()
+        return M.get_footer_visible()
+      end,
+      callback = function()
+        M.save_footer_visible(not M.get_footer_visible())
+        if on_change then
+          return on_change("visual")
+        end
+      end
+    })
+    return items
   end
 }
 return M
