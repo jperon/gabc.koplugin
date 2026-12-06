@@ -96,6 +96,11 @@ assert(g1.ann_right < g1.staff_x, "annotation chevauchant la portée")
 local mode_svg = assert(E.render(source, 400))
 assert(annotation_text(mode_svg) == "8", "le moteur ne dérive pas le mode 8")
 
+-- 2 bis. Valeur de mode sans point-virgule final (dernière ligne d'en-tête).
+local no_semicolon = "name:Test;\nmode: 7\n%%\n(c4) A(f)ve(g) (::)\n"
+local no_semicolon_svg = assert(E.render(no_semicolon, 400))
+assert(annotation_text(no_semicolon_svg) == "7", "mode sans point-virgule ignoré")
+
 -- 3. Une annotation: d'en-tête l'emporte sur le mode.
 local explicit = "name:Test;\nmode:8;\nannotation: 1. f;\n%%\n(c4) A(f)ve(g) (::)\n"
 local explicit_svg = assert(E.render(explicit, 400))
