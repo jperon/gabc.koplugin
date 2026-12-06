@@ -76,3 +76,48 @@ if not (bad == nil and bad_err) then
     error("GABC sans note non refusé: " .. tostring(bad) .. " / " .. tostring(bad_err))
 end
 print("render: échelles et erreurs OK")
+
+-- Découpe par système : un GABC réel à plusieurs lignes donne N PNG de la
+-- même largeur et du même zoom que le rendu entier, et la somme des hauteurs
+-- vaut (à l'arrondi près) la hauteur entière. La lettrine et l'annotation
+-- restent sur la première image, rien n'est rogné.
+local split_dir = root .. "/tmp/api-split"
+os.execute("rm -rf '" .. split_dir .. "'")
+os.execute("mkdir -p '" .. split_dir .. "'")
+local multi = assert(io.open(root .. "/test/corpus/fixture-ad-te-domine-verse-1.gabc", "rb"))
+local multi_gabc = multi:read("*a")
+multi:close()
+local whole = api.render_png(multi_gabc, {width_px = 640, cache_dir = split_dir})
+assert(whole and whole:sub(-4) == ".png", "rendu entier attendu: " .. tostring(whole))
+local whole_w, whole_h = inspect(whole)
+local parts = api.render_png(multi_gabc, {
+    width_px = 640, cache_dir = split_dir, split_lines = true,
+})
+assert(type(parts) == "table", "split_lines doit renvoyer une liste")
+assert(#parts >= 2, "un GABC à plusieurs systèmes doit donner plusieurs PNG")
+local total_h = 0
+for i, part in ipairs(parts) do
+    assert(type(part) == "string" and part ~= whole, "chemin de tranche " .. i)
+    local w, h, dark = inspect(part)
+    assert(w == whole_w, "largeur de la tranche " .. i .. ": " .. tostring(w))
+    assert(h > 0, "hauteur nulle pour la tranche " .. i)
+    assert(dark > 0, "tranche blanche " .. i)
+    total_h = total_h + h
+end
+assert(math.abs(total_h - whole_h) <= 2 * #parts,
+    string.format("somme des hauteurs %d ≠ hauteur entière %d", total_h, whole_h))
+print(string.format("split: %d PNG, %d px au total (entier : %d)", #parts, total_h, whole_h))
+
+-- Le nom des tranches dépend de l'option, et le second appel ne regrave pas.
+local sentinel = parts[1]
+local f2 = assert(io.open(sentinel, "wb"))
+f2:write("SENTINELLE")
+f2:close()
+local again_parts = api.render_png(multi_gabc, {
+    width_px = 640, cache_dir = split_dir, split_lines = true,
+})
+assert(#again_parts == #parts and again_parts[1] == sentinel, "liste de tranches instable")
+f2 = assert(io.open(sentinel, "rb"))
+assert(f2:read("*a") == "SENTINELLE", "les tranches ont été regravées")
+f2:close()
+print("split: cache par option stable")

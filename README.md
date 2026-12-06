@@ -120,12 +120,23 @@ faire la recherche dans le parent et n'envoyer que le GABC au rendu.
 
 `opts` : `width_px` (obligatoire), `note_scale`, `text_scale`, `nabc_scale`
 (facteurs, `1.0` = 100 % ; défaut : `gabc_note_scale`, `gabc_text_scale` et
-`gabc_nabc_scale` de `G_reader_settings`, ramenés à `100` s'ils sont absents)
-et `cache_dir` (défaut : `<DataStorage:getDataDir()>/cache/gabc`). La page
-MuPDF entière est rendue à `width_px`, à la hauteur du SVG, sans pagination ;
-le PNG est en niveaux de gris sur fond blanc. Le nom du fichier est
-`sha1(gabc, largeur, échelles, empreinte du moteur).png` : un second appel
-identique ne refait pas le rendu.
+`gabc_nabc_scale` de `G_reader_settings`, ramenés à `100` s'ils sont absents),
+`cache_dir` (défaut : `<DataStorage:getDataDir()>/cache/gabc`) et
+`split_lines` (défaut : `false`). Sans `split_lines`, la page MuPDF entière est
+rendue à `width_px`, à la hauteur du SVG, sans pagination. Avec
+`split_lines = true`, `render_png` renvoie la **liste ordonnée** des PNG, une
+image par système (ligne de portée) : même largeur et même zoom que le rendu
+entier, frontière au milieu du blanc entre deux systèmes, annotation, lettrine
+et numéro de mode sur la première image, rien de rogné, et la somme des
+hauteurs vaut la hauteur entière (à l'arrondi près). L'appelant peut ainsi
+insérer une `<img>` par ligne et laisser crengine paginer entre les systèmes
+au lieu de réduire une partition trop haute.
+
+Le PNG est en niveaux de gris sur fond blanc. Le nom du fichier est
+`sha1(gabc, largeur, échelles, mode, entier|découpé, empreinte du
+moteur).png` : un second appel identique ne refait pas le rendu. Pour la
+découpe, un manifeste `.split` liste les tranches `…-01.png`, `…-02.png`, etc. ;
+sa présence et des fichiers non vides valent cache.
 
 ### Recherche
 

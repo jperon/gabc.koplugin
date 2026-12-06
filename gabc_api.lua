@@ -50,7 +50,7 @@ default_cache_dir = function()
   end
 end
 local cache_name
-cache_name = function(gabc, width, note, text, nabc, mode)
+cache_name = function(gabc, width, note, text, nabc, mode, split)
   local digest = sha1(table.concat({
     gabc,
     tostring(width),
@@ -58,9 +58,62 @@ cache_name = function(gabc, width, note, text, nabc, mode)
     tostring(text),
     tostring(nabc),
     tostring(mode or ""),
+    split and "split" or "whole",
     engine_version()
   }, "\0"))
   return digest .. ".png"
+end
+local split_manifest
+split_manifest = function(path)
+  return (path:gsub("%.png$", ".split"))
+end
+local read_split_cache
+read_split_cache = function(path, dir)
+  local f = io.open(split_manifest(path), "r")
+  if not (f) then
+    return nil
+  end
+  local content = f:read("*a")
+  f:close()
+  local names
+  do
+    local _accum_0 = { }
+    local _len_0 = 1
+    for name in content:gmatch("[^\n]+") do
+      _accum_0[_len_0] = name
+      _len_0 = _len_0 + 1
+    end
+    names = _accum_0
+  end
+  if #names == 0 then
+    return nil
+  end
+  local paths = { }
+  for _index_0 = 1, #names do
+    local name = names[_index_0]
+    local file = dir .. "/" .. name
+    local cached = io.open(file, "rb")
+    if not (cached) then
+      return nil
+    end
+    local size = cached:seek("end")
+    cached:close()
+    if not (size and size > 0) then
+      return nil
+    end
+    paths[#paths + 1] = file
+  end
+  return paths
+end
+local write_split_manifest
+write_split_manifest = function(path, names)
+  local f = io.open(split_manifest(path), "w")
+  if not (f) then
+    return nil, "manifeste de découpe inscriptible"
+  end
+  f:write((table.concat(names, "\n")) .. "\n")
+  f:close()
+  return true
 end
 local ensure_dir
 ensure_dir = function(dir)
@@ -79,48 +132,9 @@ ensure_dir = function(dir)
   end
   return dir
 end
-local render_png
-render_png = function(gabc, opts)
-  opts = opts or { }
-  local width = tonumber(opts.width_px)
-  if not (width and width > 0) then
-    return nil, "width_px est obligatoire"
-  end
-  width = math.floor(width)
-  local note = opts.note_scale or setting_factor(NOTE_KEY, 10, 400)
-  local text = opts.text_scale or setting_factor(TEXT_KEY, 10, 300)
-  local nabc = opts.nabc_scale or setting_factor(NABC_KEY, 50, 200)
-  local dir = opts.cache_dir or default_cache_dir()
-  local path = dir .. "/" .. cache_name(gabc, width, note, text, nabc, opts.mode)
-  local cached = io.open(path, "rb")
-  if cached then
-    local size = cached:seek("end")
-    cached:close()
-    if size and size > 0 then
-      return path
-    end
-  end
-  local ok, engine = pcall(require, "gabc_engine")
-  if not (ok) then
-    return nil, "moteur GABC indisponible : " .. tostring(engine)
-  end
-  engine.set_sizes(note, text, nabc)
-  engine.path = nil
-  local svg, _, engrave_error = engine.render(gabc, width, {
-    mode = opts.mode
-  })
-  if not (svg) then
-    return nil, engine.readable_error(engrave_error)
-  end
-  local svg_w, svg_h = engine.parse_size(svg)
-  if not (svg_w and svg_w > 0) then
-    svg_w = width
-  end
-  local zoom = width / svg_w
-  local height = math.max(1, math.ceil(svg_h * zoom))
-  ensure_dir(dir)
-  local modules
-  ok, modules = pcall(function()
+local draw_png
+draw_png = function(svg, width, height, zoom, path)
+  local ok, modules = pcall(function()
     require("ffi/loadlib")
     return {
       mupdf = require("ffi/mupdf"),
@@ -161,7 +175,93 @@ render_png = function(gabc, opts)
   page:close()
   doc:close()
   bb:free()
-  return path, nil
+  return true
+end
+local render_png
+render_png = function(gabc, opts)
+  opts = opts or { }
+  local width = tonumber(opts.width_px)
+  if not (width and width > 0) then
+    return nil, "width_px est obligatoire"
+  end
+  width = math.floor(width)
+  local note = opts.note_scale or setting_factor(NOTE_KEY, 10, 400)
+  local text = opts.text_scale or setting_factor(TEXT_KEY, 10, 300)
+  local nabc = opts.nabc_scale or setting_factor(NABC_KEY, 50, 200)
+  local dir = opts.cache_dir or default_cache_dir()
+  local split = opts.split_lines == true
+  local path = dir .. "/" .. cache_name(gabc, width, note, text, nabc, opts.mode, split)
+  if split then
+    local cached = read_split_cache(path, dir)
+    if cached then
+      return cached
+    end
+  else
+    local cached = io.open(path, "rb")
+    if cached then
+      local size = cached:seek("end")
+      cached:close()
+      if size and size > 0 then
+        return path
+      end
+    end
+  end
+  local ok, engine = pcall(require, "gabc_engine")
+  if not (ok) then
+    return nil, "moteur GABC indisponible : " .. tostring(engine)
+  end
+  engine.set_sizes(note, text, nabc)
+  engine.path = nil
+  local svg, lines, engrave_error = engine.render(gabc, width, {
+    mode = opts.mode
+  })
+  if not (svg) then
+    return nil, engine.readable_error(engrave_error)
+  end
+  local svg_w, svg_h = engine.parse_size(svg)
+  if not (svg_w and svg_w > 0) then
+    svg_w = width
+  end
+  local zoom = width / svg_w
+  ensure_dir(dir)
+  if not (split) then
+    local height = math.max(1, math.ceil(svg_h * zoom))
+    local drawn, err = draw_png(svg, width, height, zoom, path)
+    if not (drawn) then
+      return nil, err
+    end
+    return path, nil
+  end
+  local stem = path:match("^(.*)%.png$" or path)
+  local names = { }
+  local bounds_list = engine.system_bounds(lines, svg_h)
+  for i, bounds in ipairs(bounds_list) do
+    local y0, y1 = bounds[1], bounds[2]
+    local height = math.max(1, math.ceil((y1 - y0) * zoom))
+    local piece = engine.svg_for_page(svg, y0, y1)
+    local slice_path = string.format("%s-%02d.png", stem, i)
+    local drawn, err = draw_png(piece, width, height, zoom, slice_path)
+    if not (drawn) then
+      return nil, err
+    end
+    names[#names + 1] = slice_path:match("([^/]+)$")
+  end
+  local written, err = write_split_manifest(path, names)
+  if not (written) then
+    return nil, err
+  end
+  local paths
+  do
+    local _accum_0 = { }
+    local _len_0 = 1
+    for _index_0 = 1, #names do
+      local name = names[_index_0]
+      _accum_0[_len_0] = dir .. "/" .. name
+      _len_0 = _len_0 + 1
+    end
+    paths = _accum_0
+  end
+  return paths, nil
 end
 local M = {
   render_png = render_png,
