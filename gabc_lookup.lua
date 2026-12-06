@@ -15,7 +15,17 @@ FROM matches m
 JOIN chants c ON c.id = m.chant_id
 WHERE m.key = ?
 ]]
+local PARTS = [[SELECT ord, kind, part_key, text FROM response_parts WHERE key = ? ORDER BY ord
+]]
+local SEGMENT_CANDIDATES = [[SELECT sm.key, sm.chant_id, sm.idx, s.gabc, c.version, c.proofread
+FROM segment_matches sm
+JOIN segments s ON s.chant_id = sm.chant_id AND s.idx = sm.idx
+JOIN chants c ON c.id = sm.chant_id
+WHERE sm.key = ?
+ORDER BY sm.chant_id, sm.idx
+]]
 local VERSIONS = "SELECT version, count(*) AS n FROM chants GROUP BY version ORDER BY version"
+local CANONICAL_GLORIA = "gloria patri et filio et spiritui sancto"
 local META = "SELECT key, value FROM meta"
 local rows_of
 rows_of = function(stmt, bind)
@@ -50,7 +60,7 @@ rank_of = function(candidate, prefs)
 end
 local better
 better = function(a, b)
-  for i = 1, 3 do
+  for i = 1, math.max(#a, #b) do
     if a[i] < b[i] then
       return true
     end
@@ -59,6 +69,91 @@ better = function(a, b)
     end
   end
   return false
+end
+local raw_parts
+raw_parts = function(text)
+  local corpus = nil
+  local versus = nil
+  local reprise = nil
+  local final = nil
+  local seen_verse = false
+  local gloria = false
+  for line0 in tostring(text or ""):gmatch("[^\n]*") do
+    local _continue_0 = false
+    repeat
+      local line = (line0:match("^%s*(.-)%s*$"))
+      if line == "" then
+        _continue_0 = true
+        break
+      end
+      local lower = line:lower()
+      if lower:match("^&gloria") then
+        gloria = true
+        _continue_0 = true
+        break
+      end
+      local prefix = (lower:match("^v%.%s+"))
+      if prefix then
+        if versus == nil then
+          versus = line:sub(#prefix + 1)
+        end
+        seen_verse = true
+        _continue_0 = true
+        break
+      end
+      prefix = (lower:match("^r%.br%.%s+")) or (lower:match("^r%.%s+"))
+      if prefix then
+        local part = line:sub(#prefix + 1)
+        if corpus == nil then
+          corpus = part
+        elseif seen_verse then
+          if reprise == nil then
+            reprise = part
+          else
+            final = part
+          end
+        end
+      end
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  local parts = { }
+  local add
+  add = function(kind, value)
+    if value == nil then
+      return 
+    end
+    local normalized = normalize_text(value)
+    if normalized == "" then
+      return 
+    end
+    parts[#parts + 1] = {
+      kind = kind,
+      text = normalized,
+      key = text_key(normalized)
+    }
+  end
+  add("corpus", corpus)
+  add("versus", versus)
+  add("repetitio", reprise)
+  if gloria then
+    add("gloria", CANONICAL_GLORIA)
+  end
+  add("corpus", final or corpus)
+  return parts
+end
+local segment_rank
+segment_rank = function(candidate, prefs)
+  local base = rank_of(candidate, prefs)
+  return {
+    -candidate.covered,
+    base[1],
+    base[2],
+    base[3]
+  }
 end
 local M = { }
 M.open = function(db_path)
@@ -105,6 +200,22 @@ M.open = function(db_path)
   end
   local by_genre, any_genre, versions_stmt = unpack(prepared)
   local meta_stmt = db:prepare(META)
+  local parts_stmt = nil
+  local segment_stmt = nil
+  ok, parts_stmt = pcall(function()
+    return db:prepare(PARTS)
+  end)
+  if not (ok) then
+    parts_stmt = nil
+  else
+    ok, segment_stmt = pcall(function()
+      return db:prepare(SEGMENT_CANDIDATES)
+    end)
+    if not (ok) then
+      parts_stmt:close()
+      parts_stmt = nil
+    end
+  end
   local handle = {
     lookup = function(self, text, genre, prefs)
       local key = text_key(normalize_text(text))
@@ -142,6 +253,80 @@ M.open = function(db_path)
         gabc = best.gabc
       }
     end,
+    lookup_responsory = function(self, text, prefs)
+      if not (parts_stmt) then
+        return nil
+      end
+      local key = text_key(normalize_text(text))
+      local plan = rows_of(parts_stmt, {
+        key
+      })
+      local parts = { }
+      if #plan > 0 then
+        for _index_0 = 1, #plan do
+          local row = plan[_index_0]
+          parts[#parts + 1] = {
+            kind = row[2],
+            text = row[4],
+            key = row[3]
+          }
+        end
+      else
+        parts = raw_parts(text)
+      end
+      if #parts == 0 then
+        return parts
+      end
+      local candidates = { }
+      for i, part in ipairs(parts) do
+        local _list_0 = rows_of(segment_stmt, {
+          part.key
+        })
+        for _index_0 = 1, #_list_0 do
+          local row = _list_0[_index_0]
+          local id = tonumber(row[2])
+          local candidate = candidates[id]
+          if not (candidate) then
+            candidate = {
+              id = id,
+              version = row[5],
+              proofread = tonumber(row[6]),
+              covered = 0,
+              segments = { }
+            }
+            candidates[id] = candidate
+          end
+          if not (candidate.segments[i]) then
+            candidate.segments[i] = {
+              gabc = row[4]
+            }
+            candidate.covered = candidate.covered + 1
+          end
+        end
+      end
+      local best = nil
+      local best_rank = nil
+      for _, candidate in pairs(candidates) do
+        local rank = segment_rank(candidate, prefs)
+        if not best_rank or better(rank, best_rank) then
+          best = candidate
+          best_rank = rank
+        end
+      end
+      local out = { }
+      for i, part in ipairs(parts) do
+        local entry = {
+          kind = part.kind,
+          text = part.text
+        }
+        if best and best.segments[i] then
+          entry.gabc = best.segments[i].gabc
+          entry.chant_id = best.id
+        end
+        out[#out + 1] = entry
+      end
+      return out
+    end,
     versions = function(self)
       local out = { }
       local _list_0 = rows_of(versions_stmt)
@@ -168,6 +353,10 @@ M.open = function(db_path)
       any_genre:close()
       versions_stmt:close()
       meta_stmt:close()
+      if parts_stmt then
+        parts_stmt:close()
+        segment_stmt:close()
+      end
       db:close()
       return true
     end

@@ -87,8 +87,13 @@ local direct = handle:lookup_responsory(raw, {"Solesmes"})
 assert(direct, "découpage local sans plan")
 check(direct, "corpus,versus,repetitio,gloria,corpus", 13127, "découpage local")
 
--- Une clé sans parties ni segments rend une liste vide, pas une erreur.
-local none = handle:lookup_responsory("R.br. Inconnu, * Nihil.\nV. Nihil.", {})
+-- Sans plan ni segment, chaque partie reste en texte (aucun GABC inventé) ;
+-- un texte qui n'est pas un répons rend une liste vide, sans erreur.
+local unknown = handle:lookup_responsory("R.br. Inconnu, * Nihil.\nV. Nihil.", {})
+assert(#unknown == 3 and unknown[1].kind == "corpus" and unknown[2].kind == "versus",
+    "parties de texte inattendues")
+check(unknown, "corpus,versus,corpus", nil, "sans segment")
+local none = handle:lookup_responsory("texte quelconque sans répons", {})
 assert(type(none) == "table" and #none == 0, "texte inconnu : réponse inattendue")
 
 assert(handle:close())

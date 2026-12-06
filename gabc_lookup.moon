@@ -19,7 +19,24 @@ FROM matches m
 JOIN chants c ON c.id = m.chant_id
 WHERE m.key = ?
 ]]
+-- Extension additive des répons : les tables peuvent être absentes (base v1).
+PARTS = [[
+SELECT ord, kind, part_key, text FROM response_parts WHERE key = ? ORDER BY ord
+]]
+SEGMENT_CANDIDATES = [[
+SELECT sm.key, sm.chant_id, sm.idx, s.gabc, c.version, c.proofread
+FROM segment_matches sm
+JOIN segments s ON s.chant_id = sm.chant_id AND s.idx = sm.idx
+JOIN chants c ON c.id = sm.chant_id
+WHERE sm.key = ?
+ORDER BY sm.chant_id, sm.idx
+]]
 VERSIONS = "SELECT version, count(*) AS n FROM chants GROUP BY version ORDER BY version"
+
+-- Texte réel du `[Gloria1]` de Psalterium/Common/Prayers.txt, employé par
+-- `parseResponseParts` de src/segments.coffee (le `&Gloria1` du DO n'est qu'un
+-- marqueur).
+CANONICAL_GLORIA = "gloria patri et filio et spiritui sancto"
 META = "SELECT key, value FROM meta"
 
 rows_of = (stmt, bind) ->
@@ -43,10 +60,60 @@ rank_of = (candidate, prefs) ->
   {pref, candidate.proofread == 1 and 0 or 1, candidate.id}
 
 better = (a, b) ->
-  for i = 1, 3
+  for i = 1, math.max(#a, #b)
     return true if a[i] < b[i]
     return false if a[i] > b[i]
   false
+
+-- Port de parseResponseParts (src/segments.coffee) : le texte DO des répons
+-- n'est pas le texte indexé, il garde les lignes R./V./&Gloria.
+raw_parts = (text) ->
+  corpus = nil
+  versus = nil
+  reprise = nil
+  final = nil
+  seen_verse = false
+  gloria = false
+  for line0 in tostring(text or "")\gmatch "[^\n]*"
+    line = (line0\match "^%s*(.-)%s*$")
+    continue if line == ""
+    lower = line\lower!
+    if lower\match "^&gloria"
+      gloria = true
+      continue
+    prefix = (lower\match "^v%.%s+")
+    if prefix
+      if versus == nil
+        versus = line\sub(#prefix + 1)
+      seen_verse = true
+      continue
+    prefix = (lower\match "^r%.br%.%s+") or (lower\match "^r%.%s+")
+    if prefix
+      part = line\sub(#prefix + 1)
+      if corpus == nil
+        corpus = part
+      elseif seen_verse
+        if reprise == nil
+          reprise = part
+        else
+          final = part
+  parts = {}
+  add = (kind, value) ->
+    return if value == nil
+    normalized = normalize_text value
+    return if normalized == ""
+    parts[#parts + 1] = {kind: kind, text: normalized, key: text_key(normalized)}
+  add "corpus", corpus
+  add "versus", versus
+  add "repetitio", reprise
+  add "gloria", CANONICAL_GLORIA if gloria
+  add "corpus", final or corpus
+  parts
+
+-- Couverture d'abord, puis la règle du lookup v1 (préférence, proofread, id).
+segment_rank = (candidate, prefs) ->
+  base = rank_of candidate, prefs
+  {-candidate.covered, base[1], base[2], base[3]}
 
 M = {}
 
@@ -77,6 +144,18 @@ M.open = (db_path) ->
     return nil, "base incomplète : " .. tostring prepared
   by_genre, any_genre, versions_stmt = unpack prepared
   meta_stmt = db\prepare(META)
+  -- Les tables de répons sont optionnelles : une base v1 garde le lookup
+  -- simple et lookup_responsory renvoie nil (repli à l'appelant).
+  parts_stmt = nil
+  segment_stmt = nil
+  ok, parts_stmt = pcall -> db\prepare(PARTS)
+  unless ok
+    parts_stmt = nil
+  else
+    ok, segment_stmt = pcall -> db\prepare(SEGMENT_CANDIDATES)
+    unless ok
+      parts_stmt\close!
+      parts_stmt = nil
 
   handle = {
     lookup: (text, genre, prefs) =>
@@ -105,6 +184,56 @@ M.open = (db_path) ->
         gabc: best.gabc
       }
 
+    lookup_responsory: (text, prefs) =>
+      return nil unless parts_stmt
+      key = text_key normalize_text text
+      plan = rows_of parts_stmt, {key}
+      parts = {}
+      if #plan > 0
+        for row in *plan
+          parts[#parts + 1] = {kind: row[2], text: row[4], key: row[3]}
+      else
+        parts = raw_parts text
+      return parts if #parts == 0
+
+      -- Un seul chant pour tout le répons : on ne revient pas en arrière
+      -- chercher un autre chant pour la partie manquante.
+      candidates = {}
+      for i, part in ipairs parts
+        for row in *rows_of segment_stmt, {part.key}
+          -- ljsqlite3 renvoie les entiers non-rowid sous forme de cdata :
+          -- tonumber les rend stables comme clés de table et comme ids.
+          id = tonumber row[2]
+          candidate = candidates[id]
+          unless candidate
+            candidate = {
+              id: id
+              version: row[5]
+              proofread: tonumber row[6]
+              covered: 0
+              segments: {}
+            }
+            candidates[id] = candidate
+          unless candidate.segments[i]
+            candidate.segments[i] = {gabc: row[4]}
+            candidate.covered += 1
+      best = nil
+      best_rank = nil
+      for _, candidate in pairs candidates
+        rank = segment_rank candidate, prefs
+        if not best_rank or better rank, best_rank
+          best = candidate
+          best_rank = rank
+
+      out = {}
+      for i, part in ipairs parts
+        entry = {kind: part.kind, text: part.text}
+        if best and best.segments[i]
+          entry.gabc = best.segments[i].gabc
+          entry.chant_id = best.id
+        out[#out + 1] = entry
+      out
+
     versions: =>
       out = {}
       for row in *rows_of versions_stmt
@@ -122,6 +251,9 @@ M.open = (db_path) ->
       any_genre\close!
       versions_stmt\close!
       meta_stmt\close!
+      if parts_stmt
+        parts_stmt\close!
+        segment_stmt\close!
       db\close!
       true
   }
