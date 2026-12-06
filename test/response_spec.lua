@@ -1,0 +1,111 @@
+-- Répons découpé : API lookup_responsory sur une miniature de la base
+-- enrichie, construite à partir de GABC et de textes DO réels.
+local lookup = require "gabc_lookup"
+
+local root = arg[0]:match("^(.*)/[^/]+$") or "."
+root = root:match("^(.*)/test$") or "."
+
+local db_path = root .. "/test/fixtures/response_mini.sqlite"
+local handle, err = lookup.open(db_path)
+assert(handle, err)
+assert(type(handle.lookup_responsory) == "function", "lookup_responsory absent de l'API")
+
+local NATUS = "R.br. Christe, Fili Dei vivi, * Miserére nobis.\n" ..
+    "R. Christe, Fili Dei vivi, * Miserére nobis.\n" ..
+    "V. Qui natus es de María Vírgine.\n" ..
+    "R. Miserére nobis.\n" ..
+    "&Gloria1\n" ..
+    "R. Christe, Fili Dei vivi, * Miserére nobis."
+local SEDES = NATUS:gsub("Qui natus es de María Vírgine", "Qui sedes ad déxteram Patris")
+local INMANUS = "R.br. In manus tuas, Dómine, * Comméndo spíritum meum.\n" ..
+    "R. In manus tuas, Dómine, * Comméndo spíritum meum.\n" ..
+    "V. Redemísti nos, Dómine, Deus veritátis.\n" ..
+    "R. Comméndo spíritum meum.\n" ..
+    "&Gloria1\n" ..
+    "R. In manus tuas, Dómine, * Comméndo spíritum meum."
+
+local function kinds(parts)
+    local out = {}
+    for i, part in ipairs(parts) do out[i] = part.kind end
+    return table.concat(out, ",")
+end
+
+local function check(parts, expected_kinds, chant_id, label)
+    assert(parts, label .. ": parties absentes")
+    assert(kinds(parts) == expected_kinds,
+        label .. ": ordre " .. kinds(parts) .. " au lieu de " .. expected_kinds)
+    for i, part in ipairs(parts) do
+        if chant_id and part.gabc then
+            assert(part.chant_id == chant_id,
+                string.format("%s: partie %d du chant %s au lieu de %s",
+                    label, i, tostring(part.chant_id), tostring(chant_id)))
+            assert(part.gabc:match("%%\n%(%a%d%)"), label .. ": segment non rendable")
+        else
+            assert(part.gabc == nil, label .. ": GABC inattendu en position " .. i)
+            assert(part.chant_id == nil, label .. ": chant inattendu en position " .. i)
+        end
+        assert(type(part.text) == "string" and part.text ~= "", label .. ": texte vide")
+    end
+    return parts
+end
+
+-- Noël : le même chant (#13127, Solesmes) couvre les cinq parties, y compris
+-- le verset propre « Qui natus es » (session idx 6) et la reprise (idx 3).
+-- Les préférences ne font pas choisir #18119, qui ne couvre que 3 parties.
+local nat = handle:lookup_responsory(NATUS, {"Solesmes"})
+check(nat, "corpus,versus,repetitio,gloria,corpus", 13127, "Noël/Solesmes")
+assert(nat[2].text == "qui natus es de maria uirgine")
+assert(nat[2].gabc:match("initial%-style: 0;"), "lettrine au milieu du répons")
+assert(not nat[1].gabc:match("initial%-style: 0;"), "lettrine supprimée au début")
+check(handle:lookup_responsory(NATUS, {"Solesmes 1961"}),
+    "corpus,versus,repetitio,gloria,corpus", 13127, "Noël/couverture avant préférence")
+
+-- Répons ordinaire « Qui sedes » : trois chants couvrent les cinq parties ;
+-- la préférence de version, puis proofread/id, départagent (#3102, #11818).
+local sed = handle:lookup_responsory(SEDES, {"Solesmes 1961"})
+check(sed, "corpus,versus,repetitio,gloria,corpus", 3102, "Qui sedes/1961")
+check(handle:lookup_responsory(SEDES, {"Solesmes"}),
+    "corpus,versus,repetitio,gloria,corpus", 11818, "Qui sedes/Solesmes")
+check(handle:lookup_responsory(SEDES, {}),
+    "corpus,versus,repetitio,gloria,corpus", 3102, "Qui sedes/sans préférence")
+check(handle:lookup_responsory(SEDES, {"Vatican"}),
+    "corpus,versus,repetitio,gloria,corpus", 3102, "Qui sedes/hors préférence")
+
+-- Complies : la reprise DO « Comméndo spíritum meum » n'a pas de segment
+-- (le chant #7667 ne chante que « Commendo ») : elle reste en texte, sans
+-- revenir à un autre chant pour la parties manquante.
+local inm = handle:lookup_responsory(INMANUS, {})
+check(inm, "corpus,versus,repetitio,gloria,corpus", 7667, "In manus")
+assert(inm[3].text == "commendo spiritum meum" and inm[3].gabc == nil and inm[3].chant_id == nil,
+    "reprise non notée rendue en texte")
+
+-- Sans plan `response_parts`, le texte brut est découpé comme l'exporteur.
+local needle = "\nR. Christe, Fili Dei vivi, * Miserére nobis.\nV."
+local at = assert(NATUS:find(needle, 1, true))
+local raw = NATUS:sub(1, at - 1) .. "\nV." .. NATUS:sub(at + #needle)
+local direct = handle:lookup_responsory(raw, {"Solesmes"})
+assert(direct, "découpage local sans plan")
+check(direct, "corpus,versus,repetitio,gloria,corpus", 13127, "découpage local")
+
+-- Une clé sans parties ni segments rend une liste vide, pas une erreur.
+local none = handle:lookup_responsory("R.br. Inconnu, * Nihil.\nV. Nihil.", {})
+assert(type(none) == "table" and #none == 0, "texte inconnu : réponse inattendue")
+
+assert(handle:close())
+
+-- Une base v1 sans les tables additionnelles continue de fonctionner :
+-- lookup_responsory renvoie nil (repli sur lookup), sans erreur.
+local old_path = root .. "/tmp/api-response-old.sqlite"
+os.remove(old_path)
+local code = os.execute("sqlite3 '" .. old_path .. "' < '" ..
+    root .. "/test/fixtures/office_mini.sql'")
+assert(code == 0, "chargement de l'ancienne fixture impossible")
+local old, old_err = lookup.open(old_path)
+assert(old, old_err)
+assert(old:lookup("Tu Domine", "antiphona", {"Solesmes"}).id == 2)
+assert(old:lookup_responsory("R.br. Christe, Fili Dei vivi, * Miserére nobis.", {}) == nil,
+    "base ancienne : repli attendu")
+assert(old:close())
+os.remove(old_path)
+
+print("response: plan, découpage, chant unique, parties sans segment et repli OK")
