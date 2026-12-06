@@ -73,3 +73,24 @@ défaut est le romain ; pour ressembler aux livres de Solesmes, le port règle
   au-dessus par la mise en page exsurge, sans déplacer la lettrine ni la
   portée : pour un mode court, `lineExtent` garde la largeur de la lettrine.
 
+## J3 — Vérification
+
+`test/annotation_spec.lua` vérifie : annotation « 8 » présente et centrée
+au-dessus de la lettrine, lettrine et portée immobiles, pas de chevauchement ;
+`annotation:` prioritaire sur `mode:` ; rien avec `initial-style: 0` ; rien
+pour `p`, `e`, vide ; repli `opts.mode` ; empreinte de cache distincte par
+mode.
+
+`sh test/run.sh test/annotation_spec.lua svg_spec.lua viewer_spec.lua
+api_spec.lua cache_spec.lua` : annotation OK, `svg_spec: 117/117 identical`,
+viewer/api/cache OK.
+
+Rendu réel de l'antienne *Cum angelis* (id 173, mode 7) à 772 px :
+`tmp/mode-apres.png`, PNG 8 bits niveaux de gris 772 × 166. On voit la
+lettrine `C` à gauche, le « 7 » petit et centré juste au-dessus, puis la
+portée de quatre lignes et le texte. Comparé au même chant sans mode
+(`tmp/mode-avant.png`), la différence ne fait que 23 pixels dans la zone
+x 26–31, y 10–18 : seule l'annotation a été ajoutée, la lettrine et la
+portée sont identiques au pixel près.
+
+
