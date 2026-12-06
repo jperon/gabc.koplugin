@@ -273,10 +273,11 @@ assert RealSettings.save(RealSettings.NOTE_KEY, 999) == 400 and
 for key in *{RealSettings.NOTE_KEY, RealSettings.TEXT_KEY, RealSettings.NABC_KEY}
   RealSettings.save key, 100
 
--- (11) Le haut de l'écran ouvre le menu à onglets, y compris en état d'erreur :
---      sans touche Retour, c'est la seule issue. Ailleurs en erreur, le tap
---      relance l'ouverture. Le visualiseur est chargé avec des dépendances
---      factices (pas d'écran).
+-- (11) Les zones de menu de KOReader ouvrent le menu à onglets, y compris en
+--      état d'erreur : sans touche Retour, c'est la seule issue. Ailleurs en
+--      erreur, le tap relance l'ouverture. Les zones sont lues dans
+--      G_defaults, proportionnelles à l'écran, pas fixes en pixels. Le
+--      visualiseur est chargé avec des dépendances factices (pas d'écran).
 shown = 0
 stub "ffi/blitbuffer", {}
 stub "device", {
@@ -291,24 +292,54 @@ stub "device", {
   hasKeys: -> false
   isTouchDevice: -> false
 }
-stub "ui/font", {}
+stub "ui/font", {getFace: -> {size: 12}}
 stub "ui/geometry", {new: (d) -> d}
 stub "ui/gesturerange", {new: -> {}}
-stub "ui/widget/iconwidget", {}
 stub "ui/widget/infomessage", {}
 stub "ui/widget/container/inputcontainer", {extend: (fields) -> fields}
 stub "ui/widget/container/centercontainer", {new: (d) -> d}
 stub "ui/widget/touchmenu", {new: (cls, d) -> d}
-stub "ui/rendertext", {}
+stub "ui/rendertext", {sizeUtf8Text: -> {x: 20}, renderUtf8Text: ->}
 stub "ui/uimanager", {setDirty: ->, close: ->, show: -> shown += 1}
-stub "gabc_settings", {
+-- Zones distinctives : le visualiseur doit suivre G_defaults, pas une bande
+-- fixe de 60 px. L'extension centrale descend à 220 px sur 1100.
+zones = {
+  DTAP_ZONE_MENU: {x: 0, y: 0, w: 1, h: 0.1}
+  DTAP_ZONE_MENU_EXT: {x: 0.25, y: 0, w: 0.5, h: 0.2}
+}
+_G.G_defaults = {readSetting: (_, key) -> zones[key]}
+
+-- Les réglages factices exposent les mêmes entrées de menu que gabc_settings.
+values = {
+  gabc_note_scale: 100
+  gabc_text_scale: 100
+  gabc_nabc_scale: 100
+}
+settings_stub = {
+  NOTE_KEY: "gabc_note_scale"
+  TEXT_KEY: "gabc_text_scale"
   NABC_KEY: "gabc_nabc_scale"
-  get: -> 100
-  -- Simule l'application du dialogue : 120/90/150 doivent arriver au viewer.
+  get: (key) -> values[key]
+  get_footer_visible: -> true
+  save_footer_visible: (visible) -> values.gabc_footer_visible = visible
+  -- Simule l'application du dialogue : 120/90/150 sont enregistrés puis
+  -- notifiés au visualiseur, qui doit les recharger avant de rouvrir.
   show_dialog: (on_apply) ->
-    on_apply 120, 90, 150
+    values.gabc_note_scale = 120
+    values.gabc_text_scale = 90
+    values.gabc_nabc_scale = 150
+    on_apply 120, 90, 150 if on_apply
     {value: 150}
 }
+settings_stub.menu_items = (on_change, rotate_ctx) -> {
+  {text: "Sizes…", callback: ->
+    settings_stub.show_dialog (-> on_change "layout" if on_change)
+  }
+  {text: "Reset sizes", callback: -> on_change "layout" if on_change}
+  {text: "Rotate 90°", callback: -> rotate_ctx.on_rotate! if rotate_ctx and rotate_ctx.on_rotate}
+  {text: "Show position bar", checked_func: -> true, callback: -> on_change "visual" if on_change}
+}
+stub "gabc_settings", settings_stub
 stub "gettext", (s) -> s
 
 Viewer = require "gabc_viewer"
@@ -320,33 +351,56 @@ viewer.footer_visible = false
 viewer.error = nil
 viewer.top_menu = nil
 viewer.top_menu_container = nil
+viewer.menu_zones = viewer\read_menu_zones!
 viewer.parent_ui = {menu: {tab_item_table: {{id: "main", text: "Main"}}}}
 closed = 0
 reopened = 0
+turned = 0
 viewer.onClose = -> closed += 1
+viewer.turn = (_, delta) ->
+  turned += delta
+  true
 viewer.reopen = ->
   reopened += 1
   -- Même transmission que reopen() : c'est le contrat testé ici.
   Engine.set_sizes (viewer.note_scale or 100) / 100,
     (viewer.text_scale or 100) / 100, (viewer.nabc_scale or 100) / 100
 
--- Hors erreur, le tap en haut ouvre le menu (3 onglets) sans fermer la vue.
+assert viewer.menu_zones[1] == zones.DTAP_ZONE_MENU and
+  viewer.menu_zones[2] == zones.DTAP_ZONE_MENU_EXT,
+  "les zones de menu doivent venir de G_defaults"
+assert viewer\in_menu_zone(400, 180) and not viewer\in_menu_zone(30, 180) and
+  not viewer\in_menu_zone(400, 300),
+  "la zone étendue centrale doit descendre sous la bande du haut"
+
+-- Hors erreur, le tap dans une zone de menu ouvre le menu (3 onglets) sans
+-- fermer la vue ; un tap à côté tourne la page.
 viewer\onTap nil, {pos: {x: 400, y: 20}}
 tabs = viewer.top_menu and viewer.top_menu.tab_item_table or {}
 assert shown == 1 and closed == 0 and #tabs == 3 and
   tabs[1].icon == "appbar.settings" and tabs[2].icon == "appbar.filebrowser" and
   tabs[3].id == "main",
   "tap en haut doit ouvrir le menu à 3 onglets, pas fermer (shown=#{shown}, closed=#{closed}, tabs=#{#tabs})"
+viewer.top_menu = nil
+viewer.top_menu_container = nil
+viewer\onTap nil, {pos: {x: 400, y: 180}}
+assert shown == 2 and turned == 0, "tap dans l'extension du menu doit ouvrir le menu"
+viewer.top_menu = nil
+viewer.top_menu_container = nil
+viewer\onTap nil, {pos: {x: 30, y: 180}}
+assert shown == 2 and turned == -1, "tap hors des zones de menu doit tourner la page"
+viewer\onSwipe nil, {direction: "south", start_pos: {x: 400, y: 180}}
+assert shown == 3, "swipe vers le bas depuis la zone étendue doit ouvrir le menu"
 
 -- En erreur, le haut ouvre aussi le menu ; ailleurs, on relance l'ouverture.
 viewer.top_menu = nil
 viewer.top_menu_container = nil
 viewer.error = "GABC invalide"
 viewer\onTap nil, {pos: {x: 400, y: 20}}
-assert shown == 2 and closed == 0 and reopened == 0 and viewer.top_menu != nil,
+assert shown == 4 and closed == 0 and reopened == 0 and viewer.top_menu != nil,
   "tap en haut en erreur doit ouvrir le menu (shown=#{shown}, closed=#{closed}, reopened=#{reopened})"
 viewer\onTap nil, {pos: {x: 400, y: 500}}
-assert reopened == 1 and shown == 2 and closed == 0,
+assert reopened == 1 and shown == 4 and closed == 0,
   "tap au milieu en erreur doit relancer (closed=#{closed}, reopened=#{reopened})"
 
 -- (12) NABC sans en-tête : on ajoute nabc-lines: 1; et la police, sans toucher
@@ -364,22 +418,34 @@ with_nabc = Exsurge.render_svg fixed, 400, nabcFont: "gregall"
 assert (with_nabc != naive and with_nabc\find('class="nabc', 1, true)),
   "le NABC n'est pas dessiné après ajout de l'en-tête"
 
--- (13) La seule entrée « Sizes… » pilote les trois facteurs du moteur.
+-- (13) Plus d'icône de réglages : chaque réglage est une entrée de l'onglet
+--      GABC, et « Sizes… » pilote les trois facteurs du moteur.
+assert Viewer.get_settings_icon == nil and Viewer.icon_dimen == nil and
+  Viewer.in_icon_zone == nil and Viewer.show_size_dialog == nil,
+  "l'icône de réglages, sa zone de tap et son dialogue privé doivent avoir disparu"
 gabc_entries = [entry for entry in *tabs[1] when entry.text]
-assert #gabc_entries == 2 and gabc_entries[1].text == "Sizes…" and
-  gabc_entries[2].text == "Show/hide position bar",
-  "l'onglet GABC doit contenir une seule entrée « Sizes… »"
+for text in *{"Sizes…", "Reset sizes", "Rotate 90°", "Show position bar"}
+  found = [entry for entry in *gabc_entries when entry.text == text]
+  assert #found == 1, "réglage absent de l'onglet GABC: #{text}"
 old_entry = false
 for entry in *gabc_entries
   old_entry = true if entry.text\find "NABC neume size", 1, true
 assert not old_entry, "l'ancienne entrée « NABC neume size… » doit avoir disparu"
+footers = [entry for entry in *gabc_entries when entry.text == "Show position bar"]
+assert footers[1].checked_func, "Show position bar doit être une case à cocher"
 Engine.set_sizes 1, 1, 1
-gabc_entries[1].callback!
+sizes_entries = [entry for entry in *gabc_entries when entry.text == "Sizes…"]
+sizes_entries[1].callback!
 assert viewer.note_scale == 120 and viewer.text_scale == 90 and
   viewer.nabc_scale == 150 and Engine.note_scale == 1.2 and
   Engine.text_scale == 0.9 and Engine.nabc_scale == 1.5,
   "120/90/150 doit donner 1.2/0.9/1.5 dans Gabc_engine, obtenu " ..
     "#{Engine.note_scale}/#{Engine.text_scale}/#{Engine.nabc_scale}"
+rotated = 0
+viewer.rotate_view = -> rotated += 1
+rotation_entries = [entry for entry in *gabc_entries when entry.text == "Rotate 90°"]
+rotation_entries[1].callback!
+assert rotated == 1, "l'entrée Rotate 90° doit agir sur le visualiseur ouvert"
 
 -- (14) Le facteur change effectivement le SVG ; à 1 l'oracle reste intact.
 reference = read_svg "offertoire-ad-te-domine-nabc"

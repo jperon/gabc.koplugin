@@ -131,6 +131,18 @@ local function write_file(name, text)
   if f then f:write(text) f:close() end
 end
 
+-- The viewer no longer owns a settings icon/dialog: the same shared dialog is
+-- opened from the GABC menu tab, with the viewer as the change target.
+local last_dialog
+local function open_settings(viewer)
+  last_dialog = Settings.show_dialog(
+    function() return viewer:onGabcSettingsChanged("layout") end,
+    nil,
+    { on_rotate = function() return viewer:rotate_view() end }
+  )
+  return last_dialog
+end
+
 local function write_close_state(viewer, before, original)
   local after = Screen:getRotationMode()
   local after_count = 0
@@ -179,7 +191,6 @@ local function band_point(viewer)
   local top = viewer.h - viewer:footer_height()
   return tap_point_where(function(gx, gy)
     return gx >= 10 and gx <= viewer.w - 10 and gy >= top + 5 and gy <= viewer.h - 5
-      and not viewer:in_icon_zone(gx, gy)
   end)
 end
 
@@ -196,7 +207,6 @@ local function bar_point(viewer, ratio)
   local ty = rect.y + rect.h / 2
   return tap_point_where(function(gx, gy)
     return math.abs(gx - tx) <= 4 and math.abs(gy - ty) <= 4
-      and not viewer:in_icon_zone(gx, gy)
   end)
 end
 
@@ -281,8 +291,7 @@ end
 
 local function rotate_via_dialog(viewer)
   local before = viewer_state(viewer)
-  viewer:show_size_dialog()
-  local dlg = viewer.size_dialog
+  local dlg = open_settings(viewer)
   local clicked = false
   local buttons = dlg and dlg.button_table and dlg.button_table.buttons
   if buttons then
@@ -330,8 +339,7 @@ end
 local function sizes_via_dialog(viewer)
   local before_buffer = viewer.buffer
   local before_pages = viewer.pages or -1
-  viewer:show_size_dialog()
-  local dlg = viewer.size_dialog
+  local dlg = open_settings(viewer)
   local note_ok = set_picker(dlg, 1, 60)
   local text_ok = set_picker(dlg, 2, 60)
   local nabc_ok = set_picker(dlg, 3, 150)
@@ -452,9 +460,9 @@ function Test:init()
         elseif name == "topmenu_state" then
           write_top_menu_state(viewer, ctrl .. "/topmenu_state_out")
         elseif name == "dialog" then
-          if viewer then viewer:show_size_dialog() end
+          if viewer then open_settings(viewer) end
         elseif name == "dialog_close" then
-          if viewer and viewer.size_dialog then viewer.size_dialog:onClose() end
+          if last_dialog then last_dialog:onClose() last_dialog = nil end
         elseif name == "footer_reset" then
           if viewer then
             viewer.footer_visible = Settings.save_footer_visible(true)
