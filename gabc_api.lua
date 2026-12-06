@@ -1,5 +1,6 @@
 local sha1
 sha1 = require("ffi/sha2").sha1
+local lfs = require("libs/libkoreader-lfs")
 local NOTE_KEY = "gabc_note_scale"
 local TEXT_KEY = "gabc_text_scale"
 local NABC_KEY = "gabc_nabc_scale"
@@ -62,7 +63,19 @@ cache_name = function(gabc, width, note, text, nabc)
 end
 local ensure_dir
 ensure_dir = function(dir)
-  os.execute("mkdir -p '" .. dir .. "'")
+  if not (dir and dir ~= "") then
+    return dir
+  end
+  if (lfs.attributes(dir, "mode")) == "directory" then
+    return dir
+  end
+  local parent = dir:match("^(.*)/[^/]+$")
+  if parent and parent ~= "" and parent ~= dir then
+    ensure_dir(parent)
+  end
+  if not ((lfs.attributes(dir, "mode")) == "directory") then
+    lfs.mkdir(dir)
+  end
   return dir
 end
 local render_png

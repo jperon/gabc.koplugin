@@ -3,6 +3,7 @@
 -- accès à l'UI. Le rendu passe par gabc_engine, exactement comme le viewer.
 
 import sha1 from require "ffi/sha2"
+lfs = require "libs/libkoreader-lfs"
 
 NOTE_KEY = "gabc_note_scale"
 TEXT_KEY = "gabc_text_scale"
@@ -52,8 +53,14 @@ cache_name = (gabc, width, note, text, nabc) ->
   }, "\0")
   digest .. ".png"
 
+-- Création récursive sans shell : os.execute passe par JNI sur Android et
+-- échoue dans un enfant de fork (Trapper\dismissableRunInSubprocess).
 ensure_dir = (dir) ->
-  os.execute "mkdir -p '" .. dir .. "'"
+  return dir unless dir and dir != ""
+  return dir if (lfs.attributes dir, "mode") == "directory"
+  parent = dir\match "^(.*)/[^/]+$"
+  ensure_dir parent if parent and parent != "" and parent != dir
+  lfs.mkdir dir unless (lfs.attributes dir, "mode") == "directory"
   dir
 
 render_png = (gabc, opts) ->
