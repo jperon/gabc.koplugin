@@ -193,6 +193,32 @@ viewer:onSwipe(nil, { direction = "south", start_pos = { x = 30, y = 300 } })
 assert(opened == 2, "swipe down outside the menu zones must not open the menu")
 print("OK: KOReader menu zones preserve paging and the position bar")
 
+-- With neither G_defaults nor a defaults module supplying the zones, the
+-- viewer must fall back to KOReader's own ratios. Regression: the constants
+-- were declared after menu_zones, so the generated Lua read nil globals.
+local saved_defaults_module = package.loaded["defaults"]
+local saved_G_defaults = G_defaults
+G_defaults = nil
+mod("defaults", {})
+viewer.menu_zones = viewer:read_menu_zones()
+local fallback = {
+    { x = 0, y = 0, w = 1, h = 1 / 8 },
+    { x = 1 / 4, y = 0, w = 2 / 4, h = 1 / 5 },
+}
+for i, zone in ipairs(viewer.menu_zones) do
+    assert(type(zone) == "table", "missing fallback menu zone " .. i)
+    for _, field in ipairs({ "x", "y", "w", "h" }) do
+        assert(zone[field] == fallback[i][field],
+            string.format("fallback zone %d.%s: got %s, expected %s",
+                i, field, tostring(zone[field]), tostring(fallback[i][field])))
+    end
+end
+assert(viewer:in_menu_zone(300, 80) and not viewer:in_menu_zone(30, 120),
+    "the fallback menu zones must still cover the top band")
+G_defaults = saved_G_defaults
+package.loaded["defaults"] = saved_defaults_module
+print("OK: menu zones fall back to KOReader defaults")
+
 -- Menu actions persist and tell an open viewer what to refresh.
 local function last_event()
     local event = events[#events]

@@ -22,6 +22,9 @@ Screen = Device.screen
 
 import max, min from math
 
+DEFAULT_MENU_ZONE = {x: 0, y: 0, w: 1, h: 1 / 8}
+DEFAULT_MENU_ZONE_EXT = {x: 1 / 4, y: 0, w: 2 / 4, h: 1 / 5}
+
 -- KOReader's own menu tap zones, as ratios of the screen. They are read from
 -- G_defaults at runtime so a user who customised them in "Advanced settings"
 -- gets the same reach as in the reader. The fallbacks are KOReader's defaults.
@@ -42,8 +45,6 @@ menu_zones = ->
     read_menu_zone "DTAP_ZONE_MENU_EXT", DEFAULT_MENU_ZONE_EXT
   }
 
-DEFAULT_MENU_ZONE = {x: 0, y: 0, w: 1, h: 1 / 8}
-DEFAULT_MENU_ZONE_EXT = {x: 1 / 4, y: 0, w: 2 / 4, h: 1 / 5}
 FOOTER_MARGIN = 14   -- left/right inset of the location text and progress bar
 BAR_HEIGHT = 3
 -- Marge autour de la gravure, en dp (≈ 3 mm à 160 dpi sur l'émulateur) :

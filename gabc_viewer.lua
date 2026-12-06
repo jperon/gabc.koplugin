@@ -18,6 +18,18 @@ do
   local _obj_0 = math
   max, min = _obj_0.max, _obj_0.min
 end
+local DEFAULT_MENU_ZONE = {
+  x = 0,
+  y = 0,
+  w = 1,
+  h = 1 / 8
+}
+local DEFAULT_MENU_ZONE_EXT = {
+  x = 1 / 4,
+  y = 0,
+  w = 2 / 4,
+  h = 1 / 5
+}
 local read_menu_zone
 read_menu_zone = function(key, fallback)
   local defaults = G_defaults
@@ -40,18 +52,6 @@ menu_zones = function()
     read_menu_zone("DTAP_ZONE_MENU_EXT", DEFAULT_MENU_ZONE_EXT)
   }
 end
-local DEFAULT_MENU_ZONE = {
-  x = 0,
-  y = 0,
-  w = 1,
-  h = 1 / 8
-}
-local DEFAULT_MENU_ZONE_EXT = {
-  x = 1 / 4,
-  y = 0,
-  w = 2 / 4,
-  h = 1 / 5
-}
 local FOOTER_MARGIN = 14
 local BAR_HEIGHT = 3
 local MARGIN_DP = 15
