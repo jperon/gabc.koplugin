@@ -66,6 +66,95 @@ fenêtre de l'émulateur (800×1100) et les ouvertures repartent en rotation 0
 pour refléter ce que voit l'utilisateur.
 
 
+## API pour autres plugins
+
+Trois modules sans UI sont fournis à côté du visualiseur :
+
+| module | signature | rôle |
+| --- | --- | --- |
+| `gabc_norm` | `normalize_text(text)`, `text_key(normalized)`, `key_for(text)` | normalisation DO et clé sha1/16 hex (port de `lyrics.coffee`) |
+| `gabc_lookup` | `open(db_path)`, `handle\lookup(text, genre, prefs)`, `handle\versions!`, `handle\meta!`, `handle\close!` | recherche d'un chant par texte |
+| `gabc_api` | `render_png(gabc, opts)`, `path_for(gabc, opts)`, `available()` | gravure PNG complète et cache disque |
+
+### Appel depuis un autre plugin
+
+Le chemin le plus robuste est d'ajouter **explicitement** le dossier du plugin
+à `package.path` avant le `require`. Il ne dépend ni de l'ordre de chargement
+des plugins, ni de `PluginLoader`, ni de l'existence d'une instance `ui.gabc`
+(qui n'existe que si le visualiseur est activé et déjà instancié). Les `.lua`
+étant commités avec leurs sidecars, le chercheur ordinaire suffit ; si l'on
+veut aussi le chercheur à empreintes du plugin (repli sur un `.lua` périmé),
+on peut exécuter son `main.lua` une fois avec `dofile` avant les `require`.
+
+```lua
+-- Depuis breviarium.koplugin : dir = chemin configuré vers gabc.koplugin
+package.path = dir .. "/?.lua;" .. dir .. "/?/init.lua;" .. package.path
+local api = require "gabc_api"
+assert(api.available())
+local path, err = api.render_png(gabc_source, { width_px = 600 })
+```
+
+`render_png` renvoie un **chemin de fichier**, jamais un widget ni un
+blitbuffer : il est donc utilisable tel quel dans
+`Trapper:dismissableRunInSubprocess(function() return api.render_png(...) end)`.
+Le sous-processus doit recevoir `FONTDIR` (dossier KOReader contenant `urw/`)
+comme le fait l'émulateur. `gabc_lookup` ouvre une connexion SQLite : ouvrir
+la base **dans** le sous-processus si celui-ci doit faire la recherche, ou
+faire la recherche dans le parent et n'envoyer que le GABC au rendu.
+
+`opts` : `width_px` (obligatoire), `note_scale`, `text_scale`, `nabc_scale`
+(facteurs, `1.0` = 100 % ; défaut : `gabc_note_scale`, `gabc_text_scale` et
+`gabc_nabc_scale` de `G_reader_settings`, ramenés à `100` s'ils sont absents)
+et `cache_dir` (défaut : `<DataStorage:getDataDir()>/cache/gabc`). La page
+MuPDF entière est rendue à `width_px`, à la hauteur du SVG, sans pagination ;
+le PNG est en niveaux de gris sur fond blanc. Le nom du fichier est
+`sha1(gabc, largeur, échelles, empreinte du moteur).png` : un second appel
+identique ne refait pas le rendu.
+
+### Recherche
+
+La base attendue est celle de l'autre chantier : `meta(key, value)` avec
+`schema_version=1`, `chants(id, version, mode, proofread, gabc)`,
+`texts(key, genre)` et `matches(key, chant_id)`. `open` est en lecture seule
+et refuse toute autre version de schéma. `lookup` normalise le texte, calcule
+sa clé, puis choisit le premier candidat dont la version figure dans `prefs`
+(dans l'ordre de `prefs`) ; à égalité, `proofread=1` puis le plus petit `id`.
+Sans candidat dans `prefs`, le meilleur selon les mêmes critères est pris parmi
+tous. Le `genre` filtre via `texts.genre`. Le résultat est
+`{id, version, mode, gabc}` ou `nil`. `versions!` renvoie une liste de
+`{version, count}` et `meta!` la table des métadonnées.
+
+```lua
+local lookup = require "gabc_lookup"
+local db, err = lookup.open(db_path)
+local chant = db:lookup("Tu Domine", "antiphona",
+  {"Solesmes 1961", "Solesmes", "Vatican"})
+db:close()
+```
+
+### Normalisation
+
+`normalize_text` porte à l'identique `normalizeDo`/`normalizeText` de
+`src/lyrics.coffee` : NFD sans diacritiques (table explicite pour les
+précomposés latins, pas de bibliothèque NFD), `æ`/`œ`, `j→i`, `v→u`,
+`xpist→christ`, rubriques, `{:…:}`, `V.`/`R.`, `;;…`, ponctuation, enclitique
+`-que`, espaces et minuscules. `text_key` est
+`require("ffi/sha2").sha1(normalisé):sub(1, 16)`. Les vecteurs
+`test/norm_vectors.tsv` (300 textes `do_texts` de la base réelle, 197 textes
+bruts portant `{:H-`, `;;`, `æ`, `œ` ou `V.`, clés de référence calculées par
+le CoffeeScript) donnent **497/497 clés retrouvées**. Le format est
+`clé<TAB>texte en hex UTF-8<TAB>norm` (déjà normalisé, clé = sha1 direct) ou
+`raw` (à normaliser avant sha1).
+
+### Tests
+
+`sh test/run.sh [spec...]` accepte un ou plusieurs noms de specs ; sans
+argument, il lance toutes les `test/*_spec.lua`. `GABC_LUA` peut remplacer
+l'interpréteur (utile si l'ELF de l'émulateur référence un glibc absent du
+store Nix courant). Les specs d'API utilisent des temporaires dans `tmp/api-*`
+du worktree ; `tmp/api-exemple.png` est un PNG 640×77 en niveaux de gris
+produit par `test/api_spec.lua` (3725 pixels sombres, fond blanc).
+
 ## Licence
 
 MIT, voir [`LICENSE`](LICENSE) : copyright exsurge conservé intégralement, avec
