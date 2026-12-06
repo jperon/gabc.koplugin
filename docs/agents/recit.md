@@ -110,9 +110,83 @@ Les trois tons retenus pour le prototype J2 sont donc des cas réels du jour :
 
 ## J2 — prototype `gabc_tones.moon`
 
-Voir le module, ses specs `test/tones_spec.lua` et le compte rendu en fin de
-ce document. Périmètre : module pur, sans KOReader, sans intégration
-breviarium.
+Module pur (aucun `require` KOReader, aucune base de données) livré avec
+`gabc_tones.lua` et son sidecar. API :
+
+- `ton, err = tones.psalm_verse(texte_DO, "8G"|"1D"|"4E", { intone = false })`
+  — le texte conserve `†`, `*` et les accents aigus du DO ; la référence
+  `/:ps:vers:/` et les rubriques `/:(…):/` sont retirées ; `intone = false`
+  supprime l'intonation du Cantor (versets suivants, LU p. 112) ;
+- `parsed = tones.parse_verse(texte_DO)` — `{syllables, flex_at, med_at}`,
+  chaque syllabe portant `text` et `accent` (accent lu, jamais deviné) ;
+- `gabc, gregobase_id, page = tones.fixed(key)` — formules fixes ;
+- `tones.TONES[t]` — hauteurs et citation de page pour chaque ton.
+
+### Comparaison aux tableaux imprimés (LU, « The Tones of the Psalms »)
+
+Les hauteurs sont celles des GABC GregoBase 18352 (Tonus I), 18357 (Tonus IV)
+et 18362 (Tonus VIII), qui transcrivent les tableaux imprimés du LU aux pages
+ci-dessous. Versets réels du 2026-12-06, avec l'antienne qui régit le ton :
+
+| ton | antienne (id) | verset DO | page LU | intonation / tenue | flexe | cadence finale |
+| --- | --- | --- | --- | --- | --- | --- |
+| **1D** | 7476 *Veniet ecce Rex* | `/:1:2:/ Sed in lege Dómini volúntas eius, * …` | **p. 113** | `Sed(f) in(gh) lege(h)` ; suite `Sed(h)` | — | `eius(f hr) meditábitur(hg) … nocte.(d)` |
+| **4E** | 14188 *Gaude et lætáre* | `/:8:5:/ Quid est homo quod memor es eius? * …` | **p. 115** | `Quid(h) est(gh) homo(h)` ; suite `Quid(h)` | — | `quóniam(ih gr) vísitas(gf) eum?(e)` |
+| **8G** | 1896 *Miserére mihi* | `/:4:5:/ Irascímini… peccáre: † … * …` | **p. 117** | `Irascímini,(g) et(h) nolíte(j)` ; suite `Irascímini,(j)` | `peccáre:(hr) (,)` | `cubílibus(i) vestris(j) compungímini.(h gr g)` |
+
+Sorties complètes : `tmp/recit-j2-sorties.txt`. Chaque ton respecte la
+terminaison `1 accent + 2 préparatoires` décrite dans le LU pour le mode
+considéré ; le cas 8G montre la flexe (LU p. 113, abaissement d'une tierce)
+et l'intonation au 1er verset seulement (LU p. 112).
+
+### Vérification
+
+`GABC_LUA=<luajit-ok> sh test/run.sh tones_spec.lua` : **33/33 OK**, dont
+14 GABC (6 versets × 2 modes d'intonation + 8 formules fixes) gravés **sans
+erreur par `gabc_engine.render(source, 400, {})`** ; `cache_spec.lua` confirme
+le `.lua` et son `.sha256` à jour. Aucun test long, aucune suite complète.
+
+### Proposition d'API pour breviarium (à valider, non intégrée)
+
+Le module breviarium garderait son `cantus.units(text)` et son callback
+`chant(unit)` ; un adaptateur « tons » ajouterait, avant le `gabc_lookup`
+usuel, un genre de pièce supplémentaire :
+
+| `unit` (ou ligne repérée) | appel prototype | GABC envoyé à `gabc_api.render_png` |
+| --- | --- | --- |
+| `V. Deus in adjutórium…` | `fixed("deus_festal"/"deus_simple"/"deus_simple")` | formule complète selon heure/rang |
+| `V. Dómine, lábia…` | `fixed "domine_labia"` | formule complète |
+| `V. [I\|J]ube, Dómine…` | `fixed "versus_minor"` ou ton leçon | formule / `tonus lectionum` |
+| `V. Convérte nos…` | `fixed "adjutorium_nostrum"` (ton simple) | formule complète |
+| `V. Benedicámus Dómino…` | `fixed "benedicamus_advent"` / `"benedicamus_minor"` | formule selon rang/temps/heure |
+| `Glória Patri` / `Sicut erat` | `fixed "gloria_patri_8"` (ou ton du psaume) | formule du mode |
+| verset `/:ps:vers:/` sous une antienne | `psalm_verse(ligne, ton_de_l_antienne, { intone = i == 1 })` | un GABC par verset |
+| cantique (Benedictus/Magnificat/Nunc dimittis) | `psalm_verse(ligne, ton, {})` | `intone` **à chaque** verset (LU p. 113) |
+| `V./R.` sans formule | `psalm_verse(ligne, ton_usuel)` | ton de versicule courant |
+
+Le ton d'un psaume se lit dans l'unité antienne déjà appariée par
+`gabc_lookup` : `mode:` de l'en-tête + dernière note du GABC (ou `<eu>`),
+comme dans les 10 exemples ci-dessus. Le choix de la formule de `Deus in
+adjutorium` / `Benedicamus` reste une décision d'heure et de rang, donc un
+paramètre explicite, jamais une inférence du texte.
+
+### Affichage — proposition (à trancher par l'utilisateur)
+
+- **A. Psaume entier noté.** Un GABC par verset gravé avec
+  `split_lines: true`, donc une image par système comme pour les hymnes.
+  Fidèle à la partition, mais 420 versets de psaumes + 46 de cantiques sur
+  cette seule journée : coût de gravure et nombre d'images très élevés.
+- **B. Premier verset noté + texte pointé.** Le premier verset porte
+  l'intonation et le ton ; les suivants restent en texte avec l'accent DO et
+  les signes `*` / `†`, éventuellement une légende « ton 8G ». Léger, mais le
+  chanteur doit reconstruire les cadences de médiante/terminaison.
+- **C. Hybride (recommandé).** B par défaut, avec A sur demande pour un
+  psaume ou un cantique donné (réglage « Noter tous les versets »), et
+  indentation des formules fixes (Deus in adjutorium, Benedicamus) toujours
+  notées : elles sont courtes et ne dépendent pas du ton de l'antienne.
+
+Le prototype ne choisit pas : il fournit les GABC pour A comme pour B, avec
+`opts.intone` pour distinguer le premier verset des suivants.
 
 ## Ambiguïtés à trancher avant intégration
 
