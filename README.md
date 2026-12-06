@@ -85,7 +85,7 @@ Trois modules sans UI sont fournis à côté du visualiseur :
 | module | signature | rôle |
 | --- | --- | --- |
 | `gabc_norm` | `normalize_text(text)`, `text_key(normalized)`, `key_for(text)` | normalisation DO et clé sha1/16 hex (port de `lyrics.coffee`) |
-| `gabc_lookup` | `open(db_path)`, `handle\lookup(text, genre, prefs)`, `handle\versions!`, `handle\meta!`, `handle\close!` | recherche d'un chant par texte |
+| `gabc_lookup` | `open(db_path)`, `handle\lookup(text, genre, prefs)`, `handle\lookup_responsory(text, prefs)`, `handle\versions!`, `handle\meta!`, `handle\close!` | recherche d'un chant par texte, ou d'un répons en parties |
 | `gabc_api` | `render_png(gabc, opts)`, `path_for(gabc, opts)`, `available()` | gravure PNG complète et cache disque |
 
 ### Appel depuis un autre plugin
@@ -144,6 +144,64 @@ local chant = db:lookup("Tu Domine", "antiphona",
 db:close()
 ```
 
+### Répons découpés
+
+`handle\lookup_responsory(text, prefs)` prend le **texte BRUT DO** d'un répons
+(lignes `R.br.` / `R.` / `V.` / `&Gloria`, astérisque de reprise inclus) et rend
+la liste ordonnée des parties chantables, dans l'ordre liturgique :
+
+```lua
+{
+  {kind = "corpus", text = "christe fili dei uiui miserere nobis",
+   gabc = "...", chant_id = 13127},
+  {kind = "versus", text = "qui natus es de maria uirgine",
+   gabc = "...", chant_id = 13127},
+  {kind = "repetitio", text = "miserere nobis", gabc = "...", chant_id = 13127},
+  {kind = "gloria", text = "gloria patri et filio et spiritui sancto",
+   gabc = "...", chant_id = 13127},
+  {kind = "corpus", text = "christe fili dei uiui miserere nobis",
+   gabc = "...", chant_id = 13127},
+}
+```
+
+`kind` vaut `corpus`, `versus`, `repetitio` ou `gloria` (le corps final est une
+seconde partie `corpus`) ; `text` est toujours le texte normalisé. Une partie
+sans segment est rendue avec `gabc = nil` et `chant_id = nil` : c'est le texte
+à afficher tel quel (verset propre non noté, reprise non concordante). Aucune
+partie n'est cherchée à nouveau chez un autre chant : un **même chant** est
+choisi pour tout le répons.
+
+La clé est calculée comme pour `lookup` (`text_key(normalize_text(text))`,
+genre `responsorium`). Si `response_parts` contient cette clé, son plan ordonné
+est utilisé ; sinon le texte brut est découpé avec la même règle que
+`parseResponseParts` de `src/segments.coffee` (le `&Gloria1` du DO est remplacé
+par le texte réel du Gloria, et l'astérisque disparaît avec la ponctuation).
+Parmi les chants ayant un segment pour chaque partie, celui qui en couvre le
+plus est retenu ; à couverture égale s'appliquent les critères de `lookup` —
+première version de `prefs`, puis `proofread=1`, puis plus petit `id`. Si aucune
+partie n'est trouvée, la liste des textes est quand même rendue.
+
+Les tables `segments`, `segment_texts`, `segment_matches` et `response_parts`
+sont **optionnelles** et additives au schéma `1`. Sur une base v1 sans ces
+tables, `lookup_responsory` renvoie `nil` sans erreur : l'appelant replie sur
+`lookup`. Comme le reste du module, la fonction n'utilise ni `os.execute` ni
+`io.popen` (Android interdit le fork).
+
+```lua
+local parts = db:lookup_responsory(raw_do_text, {"Solesmes 1961"})
+if parts then
+    for _, part in ipairs(parts) do
+        if part.gabc then
+            -- graver part.gabc (segment autonome, initial-style: 0; sauf le premier)
+        else
+            -- afficher part.text
+        end
+    end
+else
+    local chant = db:lookup(raw_do_text, "responsorium", {"Solesmes 1961"})
+end
+```
+
 ### Normalisation
 
 `normalize_text` porte à l'identique `normalizeDo`/`normalizeText` de
@@ -161,7 +219,12 @@ le CoffeeScript) donnent **497/497 clés retrouvées**. Le format est
 ### Tests
 
 `sh test/run.sh [spec...]` accepte un ou plusieurs noms de specs ; sans
-argument, il lance toutes les `test/*_spec.lua`. `GABC_LUA` peut remplacer
+argument, il lance toutes les `test/*_spec.lua`. `test/response_spec.lua`
+vérifie `lookup_responsory` sur `test/fixtures/response_mini.sqlite` (86 ko),
+miniature construite à partir de GABC et de textes DO réels (Noël « Qui natus
+es de María Vírgine », Complies « In manus tuas », répons ordinaire « Qui
+sedes ») ; la base ancienne de `test/fixtures/office_mini.sql` sert au repli.
+`GABC_LUA` peut remplacer
 l'interpréteur (utile si l'ELF de l'émulateur référence un glibc absent du
 store Nix courant). Les specs d'API utilisent des temporaires dans `tmp/api-*`
 du worktree ; `tmp/api-exemple.png` est un PNG 640×77 en niveaux de gris
