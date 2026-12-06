@@ -42,13 +42,14 @@ default_cache_dir = ->
   else
     "tmp/api-cache"
 
-cache_name = (gabc, width, note, text, nabc) ->
+cache_name = (gabc, width, note, text, nabc, mode) ->
   digest = sha1 table.concat({
     gabc
     tostring width
     tostring note
     tostring text
     tostring nabc
+    tostring(mode or "")
     engine_version!
   }, "\0")
   digest .. ".png"
@@ -63,6 +64,8 @@ ensure_dir = (dir) ->
   lfs.mkdir dir unless (lfs.attributes dir, "mode") == "directory"
   dir
 
+-- opts.mode : mode de la pièce (p. ex. chants.mode), utilisé comme
+-- annotation au-dessus de la lettrine quand le GABC n'en porte pas.
 render_png = (gabc, opts) ->
   opts = opts or {}
   width = tonumber opts.width_px
@@ -72,7 +75,7 @@ render_png = (gabc, opts) ->
   text = opts.text_scale or setting_factor TEXT_KEY, 10, 300
   nabc = opts.nabc_scale or setting_factor NABC_KEY, 50, 200
   dir = opts.cache_dir or default_cache_dir!
-  path = dir .. "/" .. cache_name gabc, width, note, text, nabc
+  path = dir .. "/" .. cache_name gabc, width, note, text, nabc, opts.mode
   cached = io.open path, "rb"
   if cached
     size = cached\seek "end"
@@ -83,7 +86,7 @@ render_png = (gabc, opts) ->
   return nil, "moteur GABC indisponible : " .. tostring engine unless ok
   engine.set_sizes note, text, nabc
   engine.path = nil
-  svg, _, engrave_error = engine.render gabc, width
+  svg, _, engrave_error = engine.render gabc, width, mode: opts.mode
   unless svg
     return nil, engine.readable_error engrave_error
   svg_w, svg_h = engine.parse_size svg
@@ -144,7 +147,8 @@ M = {
     dir .. "/" .. cache_name(gabc, math.floor(width),
       opts.note_scale or setting_factor(NOTE_KEY, 10, 400),
       opts.text_scale or setting_factor(TEXT_KEY, 10, 300),
-      opts.nabc_scale or setting_factor(NABC_KEY, 50, 200))
+      opts.nabc_scale or setting_factor(NABC_KEY, 50, 200),
+      opts.mode)
 }
 
 M

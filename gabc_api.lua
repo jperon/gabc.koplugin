@@ -50,13 +50,14 @@ default_cache_dir = function()
   end
 end
 local cache_name
-cache_name = function(gabc, width, note, text, nabc)
+cache_name = function(gabc, width, note, text, nabc, mode)
   local digest = sha1(table.concat({
     gabc,
     tostring(width),
     tostring(note),
     tostring(text),
     tostring(nabc),
+    tostring(mode or ""),
     engine_version()
   }, "\0"))
   return digest .. ".png"
@@ -90,7 +91,7 @@ render_png = function(gabc, opts)
   local text = opts.text_scale or setting_factor(TEXT_KEY, 10, 300)
   local nabc = opts.nabc_scale or setting_factor(NABC_KEY, 50, 200)
   local dir = opts.cache_dir or default_cache_dir()
-  local path = dir .. "/" .. cache_name(gabc, width, note, text, nabc)
+  local path = dir .. "/" .. cache_name(gabc, width, note, text, nabc, opts.mode)
   local cached = io.open(path, "rb")
   if cached then
     local size = cached:seek("end")
@@ -105,7 +106,9 @@ render_png = function(gabc, opts)
   end
   engine.set_sizes(note, text, nabc)
   engine.path = nil
-  local svg, _, engrave_error = engine.render(gabc, width)
+  local svg, _, engrave_error = engine.render(gabc, width, {
+    mode = opts.mode
+  })
   if not (svg) then
     return nil, engine.readable_error(engrave_error)
   end
@@ -188,7 +191,7 @@ local M = {
       return nil, "width_px est obligatoire"
     end
     local dir = opts.cache_dir or default_cache_dir()
-    return dir .. "/" .. cache_name(gabc, math.floor(width), opts.note_scale or setting_factor(NOTE_KEY, 10, 400), opts.text_scale or setting_factor(TEXT_KEY, 10, 300), opts.nabc_scale or setting_factor(NABC_KEY, 50, 200))
+    return dir .. "/" .. cache_name(gabc, math.floor(width), opts.note_scale or setting_factor(NOTE_KEY, 10, 400), opts.text_scale or setting_factor(TEXT_KEY, 10, 300), opts.nabc_scale or setting_factor(NABC_KEY, 50, 200), opts.mode)
   end
 }
 return M

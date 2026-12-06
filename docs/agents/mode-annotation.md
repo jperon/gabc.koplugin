@@ -55,3 +55,21 @@ arabe suivi de la différentia : `annotation: 8g` (756 fois), `1g` (252),
 `10678_sitivit_in_te.gabc`). Gregorio sait écrire les deux formes, mais son
 défaut est le romain ; pour ressembler aux livres de Solesmes, le port règle
 `modeNumberSystem = "arabic"`.
+
+## J2 — Rendu
+
+- `gabc_engine` : `header_values` lit les champs du premier bloc d'en-tête ;
+  `annotation_mode` n'accepte qu'un mode commençant par 1–8 (`8`, `8g`,
+  `1. f`) et rejette `p`, `e`, `d`, vide. `annotation_for` renvoie d'abord les
+  lignes `annotation:` (deux au plus), sinon le mode de l'en-tête, sinon
+  `render_opts.mode` (le repli venu de `chants.mode`). Rien quand
+  `initial-style: 0`.
+- `exsurge/init.moon` : `place_annotation` crée l'`Annotation` ou les
+  `Annotations` après `ChantScore.new` et avant `performLayout` ;
+  `applyOptions` transmet `mode_number_system`.
+- `gabc_api` : `render_png(gabc, opts)` passe `opts.mode` au moteur et
+  l'ajoute à `cache_name`/`path_for`, donc à l'empreinte du cache.
+- L'annotation est centrée sur l'initiale (`x = staffLeft / 2`) et placée
+  au-dessus par la mise en page exsurge, sans déplacer la lettrine ni la
+  portée : pour un mode court, `lineExtent` garde la largeur de la lettrine.
+
