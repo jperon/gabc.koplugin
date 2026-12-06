@@ -68,3 +68,22 @@ sert qu'au visualiseur.
 
 Seul `<e>` combine un pourcentage avec l'analyse de style de MuPDF ; c'est le
 seul cas de ce défaut.
+
+## Vérification visuelle
+
+Rendus `gabc_api.render_png` du chant 3001 à 772 px de large (mêmes réglages,
+même police) :
+
+- `tmp/elision-avant.png` (master) : les trois élisions (`ante`, `Sacráta`,
+  `Patre`) sont des italiques géantes de la hauteur de la lettrine, posées sur
+  la portée et le texte voisin.
+- `tmp/elision-apres.png` (ce correctif) : `ante`, `Sacráta`, `Patre` gardent
+  une petite italique à la taille du lyrique, alignée sur la syllabe ; la
+  lettrine `J` reste unique et à sa taille. Les portées, les coupures de ligne
+  et le reste du texte sont identiques.
+
+La spec `test/elision_spec` vérifie sur le SVG : une seule lettrine, une seule
+élision italique, taille = 90 % du lyrique (12,96 px pour un lyrique à
+14,4 px), aucun `%` laissé dans un style, positions x/y et nombre de
+`<text>`/`<tspan>` inchangés. `svg_spec` reste à 117/117 identique à l'oracle
+(le SVG d'exsurge n'est pas modifié).
