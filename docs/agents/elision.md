@@ -87,3 +87,9 @@ La spec `test/elision_spec` vérifie sur le SVG : une seule lettrine, une seule
 14,4 px), aucun `%` laissé dans un style, positions x/y et nombre de
 `<text>`/`<tspan>` inchangés. `svg_spec` reste à 117/117 identique à l'oracle
 (le SVG d'exsurge n'est pas modifié).
+
+Contre-épreuve : le SVG de référence produit par exsurge sous Node pour le même
+chant (`tmp/elision-ref.svg`, mêmes `style="font-size: 90%"`) rendu par le même
+MuPDF (`tmp/elision-ref-mupdf.png`) montre exactement les mêmes élisions
+géantes. Le défaut est donc l'interprétation du `%` par MuPDF, pas une
+divergence du port.
