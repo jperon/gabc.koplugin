@@ -4,6 +4,8 @@
 
 import normalize_text, text_key from require "gabc_norm"
 
+env = require "gabc_env"
+
 SCHEMA_VERSION = "1"
 
 CANDIDATES = [[
@@ -176,12 +178,10 @@ segment_rank = (candidate, prefs, condition) ->
 M = {}
 
 M.open = (db_path) ->
-  ok, loaded = pcall ->
-    require "ffi/loadlib"
-    require "lua-ljsqlite3/init"
+  deps = env.get!
+  ok, db = pcall deps.open_db, db_path
   unless ok
-    return nil, "SQLite indisponible : " .. tostring loaded
-  ok, db = pcall loaded.open, db_path, "ro"
+    return nil, "SQLite indisponible : " .. tostring db
   unless ok
     return nil, "impossible d'ouvrir " .. tostring db_path .. " : " .. tostring db
   ok, meta = pcall rows_of, db\prepare(META)

@@ -1,6 +1,4 @@
-local sha1
-sha1 = require("ffi/sha2").sha1
-local lfs = require("libs/libkoreader-lfs")
+local env = require("gabc_env")
 local NOTE_KEY = "gabc_note_scale"
 local TEXT_KEY = "gabc_text_scale"
 local NABC_KEY = "gabc_nabc_scale"
@@ -26,12 +24,9 @@ end
 local setting_factor
 setting_factor = function(key, lo, hi)
   local value = nil
-  local settings = _G.G_reader_settings
-  if settings and settings.readSetting then
-    local ok, read = pcall(settings.readSetting, settings, key)
-    if ok then
-      value = read
-    end
+  local ok, read = pcall((env.get()).read_setting, key)
+  if ok then
+    value = read
   end
   local number = tonumber(value)
   if not (number) then
@@ -42,16 +37,16 @@ setting_factor = function(key, lo, hi)
 end
 local default_cache_dir
 default_cache_dir = function()
-  local ok, DataStorage = pcall(require, "datastorage")
-  if ok and DataStorage and DataStorage.getDataDir then
-    return (DataStorage:getDataDir()) .. "/cache/gabc"
+  local ok, dir = pcall((env.get()).data_dir)
+  if ok and dir then
+    return dir
   else
     return "tmp/api-cache"
   end
 end
 local cache_name
 cache_name = function(gabc, width, note, text, nabc, mode, split)
-  local digest = sha1(table.concat({
+  local digest = (env.get()).sha1(table.concat({
     gabc,
     tostring(width),
     tostring(note),
@@ -120,62 +115,26 @@ ensure_dir = function(dir)
   if not (dir and dir ~= "") then
     return dir
   end
-  if (lfs.attributes(dir, "mode")) == "directory" then
+  local fs = (env.get()).fs
+  if fs.attributes(dir, "mode") == "directory" then
     return dir
   end
   local parent = dir:match("^(.*)/[^/]+$")
   if parent and parent ~= "" and parent ~= dir then
     ensure_dir(parent)
   end
-  if not ((lfs.attributes(dir, "mode")) == "directory") then
-    lfs.mkdir(dir)
+  if not (fs.attributes(dir, "mode") == "directory") then
+    fs.mkdir(dir)
   end
   return dir
 end
 local draw_png
 draw_png = function(svg, width, height, zoom, path)
-  local ok, modules = pcall(function()
-    require("ffi/loadlib")
-    return {
-      mupdf = require("ffi/mupdf"),
-      drawcontext = require("ffi/drawcontext")
-    }
-  end)
-  if not (ok) then
-    return nil, "MuPDF indisponible : " .. tostring(modules)
+  local ok, drawn, err = pcall((env.get()).rasterize, svg, width, height, zoom, path)
+  if not (ok and drawn) then
+    return nil, err or tostring(drawn)
   end
-  local mupdf = modules.mupdf
-  local drawcontext = modules.drawcontext
-  local doc
-  ok, doc = pcall(mupdf.openDocumentFromText, svg, "svg")
-  if not (ok) then
-    return nil, "SVG illisible : " .. tostring(doc)
-  end
-  local page = nil
-  local bb = nil
-  local err
-  ok, err = pcall(function()
-    doc:setColorRendering(false)
-    page = doc:openPage(1)
-    local dc = drawcontext.new()
-    dc:setZoom(zoom)
-    bb = page:draw_new(dc, width, height, 0, 0)
-    return bb:writePNG(path)
-  end)
-  if not (ok) then
-    if bb then
-      bb:free()
-    end
-    if page then
-      page:close()
-    end
-    doc:close()
-    return nil, "rendu PNG impossible : " .. tostring(err)
-  end
-  page:close()
-  doc:close()
-  bb:free()
-  return true
+  return drawn
 end
 local render_png
 render_png = function(gabc, opts)
@@ -273,14 +232,13 @@ local M = {
     if not (ok) then
       return false, tostring(engine)
     end
-    local loaded
-    ok, loaded = pcall(function()
-      require("ffi/loadlib")
-      require("ffi/mupdf")
-      return require("ffi/drawcontext")
-    end)
+    local reason
+    ok, reason = pcall((env.get()).can_rasterize)
     if not (ok) then
-      return false, tostring(loaded)
+      return false, tostring(reason)
+    end
+    if not (reason == true or reason == nil) then
+      return false, reason or "rastérisation indisponible"
     end
     return true
   end,
