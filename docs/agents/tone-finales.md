@@ -56,13 +56,14 @@ l'id ou la page de la source imprimée.
 
 | différence | occ. | annotation | formule | source imprimée |
 | :--- | ---: | :--- | :--- | :--- |
-| `2a` | 25 | `2*a` | `hr g er 'ef f.` | GregoBase **18355**, *Tonus II\**, alt **a [d]** (Antiphonale Romanum II, 2009, p. 739) ; jgabc `g_tones['2. monasticus']`, psalmtone.js l. 121–125 |
+| `2a` | 25 | `2*a` | `ir h i j 'h fr f.` | GregoBase **18355**, *Tonus II\**, alt **a [d]** (Antiphonale Romanum II, 2009, p. 739) |
 | `2c` | 1 | `2*c` | `i i i 'ihr h.` | GregoBase **18354**, *Tonus II\**, alt **c [f]** (Antiphonale Romanum II, 2009, p. 739) |
-| `8g2` | 12 | `8g2` | `jr i j 'h gr gh..` | GregoBase **18362**, *Tonus VIII*, alt **g2** ; jgabc `g_tones['8.'].terminations['G*']`, l. 208 ; LU p. 117 |
+| `8g2` | 12 | `8g2` | `jr i j 'h gr ghg.` | GregoBase **18362**, *Tonus VIII*, alt **g2** (finale `ghg`) ; LU p. 117 |
 
-`2a` et `8g2` reprennent des formules déjà présentes sous d'autres noms
-(`--monasticus`, `G*`) : l'ajout n'invente aucune mélodie, il publie le nom
-imprimé. `2c` est transcrit depuis les notes mêmes de l'alternative `c [f]` du
+`2a` et `8g2` transcrivent les alternatives imprimées de GregoBase ; les
+formules de jgabc portées sous d'autres noms (`--monasticus` : `hr g er 'ef f.`,
+`G*` : `jr i j 'h gr gh..`) restent distinctes et ne sont pas confondues avec
+elles. `2c` est transcrit depuis les notes mêmes de l'alternative `c [f]` du
 ton II* de GregoBase. Les noms `2a`, `2c`, `8g2` sont acceptés par
 `gabc_tones.resolve` et `psalm_verse` (suffixe numérique inclus).
 
@@ -102,3 +103,21 @@ cadence inventée.
 **Règle retenue** : la dernière note d'une antienne n'est pas la cadence finale
 du psaume. Seule une formule imprimée, citée avec un id ou une page, peut entrer
 dans `gabc_tones` ; sinon la différence reste absente et est listée ici.
+
+## EUOUAE : mesure de `difference_of`
+
+`gabc_tones.difference_of` lit la terminaison notée dans l'EUOUAE de l'antienne
+et la compare au contour des terminaisons de `TONES[mode]` (et de l'autre
+position `4alt` pour le 4e ton). Sur `gregobase-office.sqlite` (7 722 chants,
+**3 178** portant un EUOUAE) :
+
+| état | appariées | non appariées |
+| :--- | ---: | ---: |
+| avant (4A/A\*/c/d sous des clés internes `--alt*`) | 2 804 | 374 |
+| `4alt` publié | 2 947 | 231 |
+| + `2a`, `8g2` et clefs à bémol `cb3`/`cb4` | **3 080** | **98** |
+
+Restent 98 : 28 modes hors 1–8 (mode vide, `E`, `e`, `p`), 64 dont l'EUOUAE a
+le contour d'une formule d'un autre ton (mode de l'antienne douteux ou formule
+courte ambiguë), 5 sans formule connue (8194, 16888, 17089, 20706, 20946) et
+1 GABC sans chiffre de clef (20825).
