@@ -96,7 +96,12 @@ local b4 = Engine.page_bounds(plain, 400, 400, 0)
 assert(#b4 == 3, "attendu 3 pages sans lignes, obtenu " .. tostring(#b4))
 assert(((b4[1][1] == 0 and b4[1][2] == 400 and b4[2][2] == 800 and b4[3][2] == 1000)), "découpe de repli incorrecte")
 local source = read(ROOT .. "/test/corpus/fixture-ad-te-domine-verse-1.gabc")
-local got, got_lines = Exsurge.render_svg(source, 400)
+local got, got_lines = Exsurge.render_svg(source, 400, {
+  unisonBreakBehavior = "breakable",
+  unbreakableSyllableNotes = 0,
+  unbreakableInitialNotes = 0,
+  unbreakableFinalNotes = 0
+})
 assert(got == svg, "le moteur ne renvoie pas le SVG de référence")
 assert(#got_lines == 8, "attendu 8 bornes de ligne, obtenu " .. tostring(#got_lines))
 local prev_top = -math.huge
@@ -657,7 +662,11 @@ assert(rotated == 1, "l'entrée Rotate 90° doit agir sur le visualiseur ouvert"
 local reference = read_svg("offertoire-ad-te-domine-nabc")
 local oracle = Exsurge.render_svg(offertoire, 400, {
   nabcFont = "gregall",
-  nabc_scale = 1
+  nabc_scale = 1,
+  unisonBreakBehavior = "breakable",
+  unbreakableSyllableNotes = 0,
+  unbreakableInitialNotes = 0,
+  unbreakableFinalNotes = 0
 })
 assert(oracle == reference, "nabc_scale 1 ne reproduit pas le SVG de référence")
 local svg_100 = Exsurge.render_svg(fixed, 400, {

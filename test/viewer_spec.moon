@@ -88,9 +88,13 @@ assert #b4 == 3, "attendu 3 pages sans lignes, obtenu #{#b4}"
 assert ((b4[1][1] == 0 and b4[1][2] == 400 and b4[2][2] == 800 and b4[3][2] == 1000)),
   "découpe de repli incorrecte"
 
--- (3) Le vrai moteur reproduit l'oracle à police factice (400 px).
+-- (3) Le vrai moteur reproduit l'oracle à police factice (400 px). Le corpus
+-- est l'oracle d'exsurge 40a2f01 : les règles de coupure de syllabe ajoutées
+-- par ce port (test/line_break_spec) sont épinglées à l'ancien comportement.
 source = read ROOT .. "/test/corpus/fixture-ad-te-domine-verse-1.gabc"
-got, got_lines = Exsurge.render_svg source, 400
+got, got_lines = Exsurge.render_svg source, 400,
+  unisonBreakBehavior: "breakable"
+  unbreakableSyllableNotes: 0, unbreakableInitialNotes: 0, unbreakableFinalNotes: 0
 assert got == svg, "le moteur ne renvoie pas le SVG de référence"
 assert #got_lines == 8, "attendu 8 bornes de ligne, obtenu #{#got_lines}"
 prev_top = -math.huge
@@ -448,10 +452,12 @@ rotation_entries = [entry for entry in *gabc_entries when entry.text == "Rotate 
 rotation_entries[1].callback!
 assert rotated == 1, "l'entrée Rotate 90° doit agir sur le visualiseur ouvert"
 
--- (14) Le facteur change effectivement le SVG ; à 1 l'oracle reste intact.
+-- (14) Le facteur change effectivement le SVG ; à 1 l'oracle reste intact
+-- (avec le comportement de coupure d'exsurge amont épinglé, comme en (3)).
 reference = read_svg "offertoire-ad-te-domine-nabc"
 oracle = Exsurge.render_svg offertoire, 400,
-  {nabcFont: "gregall", nabc_scale: 1}
+  {nabcFont: "gregall", nabc_scale: 1, unisonBreakBehavior: "breakable"
+   unbreakableSyllableNotes: 0, unbreakableInitialNotes: 0, unbreakableFinalNotes: 0}
 assert oracle == reference, "nabc_scale 1 ne reproduit pas le SVG de référence"
 svg_100 = Exsurge.render_svg fixed, 400,
   {nabcFont: "gregall", nabc_scale: 1}
