@@ -46,6 +46,7 @@ Lire le document associé avant de toucher au sujet :
 - `docs/agents/recit.md` — Office avec chant, formules fixes, API de psalmodie ;
 - `docs/agents/tone-finales.md` — mesure des différences, sources imprimées, absents ;
 - `docs/agents/elision.md`, `docs/agents/mode-annotation.md` — rendu.
+- `docs/agents/police.md` — métriques des polices OTF/TTF et taille du texte.
 
 Les récits et mesures vont dans `docs/agents/`, jamais dans ce fichier ni dans
 `README.md` (destiné aux humains).

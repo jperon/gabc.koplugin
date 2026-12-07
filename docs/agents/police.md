@@ -1,0 +1,62 @@
+# Police du texte lyrique : mesures et défaut de taille
+
+Concerne `gabc_font.moon` (mesure et tracé du texte) et
+`inline_text_styles` dans `gabc_engine.moon`.
+
+## Symptôme
+
+Sur Android, avec la famille « Linux Libertine Display O » : texte lyrique
+beaucoup plus petit qu'attendu, syllabes tassées, lettrine quasi invisible.
+
+## Mesures (2026-12-07)
+
+Les métriques de `gabc_font` sont exactement celles de FreeType, en unités de
+police, pour l'OTF/CFF comme pour la TTF (`test/font_probe.lua`) :
+
+| police | units_per_em | avance « Dóminus » | bbox minX/maxY/height | largeur à 20 px |
+|---|---|---|---|---|
+| LinLibertine_DR.otf (CFF) | 1000 | 3631 | 14 / 658 / 671 | 72,62 px |
+| LinLibertine_DRah.ttf | 2048 | 7433 | 33 / 1348 / 1374 | 72,59 px |
+
+Les deux dessins donnent la même largeur à 0,04 % près : la hauteur d'em
+(1000 ou 2048) est donc correctement prise en compte. Les hypothèses
+« contours cubiques CFF », « avance en 26.6 », « glyphes composites » et
+« FT_Set_Char_Size » sont également écartées : les avances sans échelle
+égalent `FT_Get_Advance`, et les bbox les métriques FreeType après
+`FT_Load_Glyph` (décomposition des composites comprise).
+
+## Cause
+
+La taille du texte n'était pas lue là où elle est écrite :
+
+1. `inline_text_styles` recopie la taille des classes CSS sur chaque
+   `<text>` avec le motif `%.([%w_%-]+)%{([^}]*)}`. La famille exsurge vaut
+   `… O{}` : l'accolade du gabarit ferme la règle avant `font-size`, donc
+   aucune classe n'était recopiée.
+2. `gabc_font.font_size` ne lisait que l'attribut (jamais `font-size:
+   84.7px` d'un style inline, qui contient un suffixe) et donnait la priorité
+   à l'attribut sur le style, contrairement à SVG/CSS.
+
+Résultat : tout `<text>` sans attribut `font-size` était tracé à 16 px, la
+taille par défaut héritée, quelle que soit la taille demandée. Sur un écran à
+grande échelle (texte de base multiplié par `scaleBySize`) le lyrique paraît
+~3× trop petit, et la lettrine, ajustée à sa taille de lignes (style inline),
+retombe à 16 px.
+
+## Avant / après
+
+Texte de base 60 px, `initial-style: 2`, LinLibertine_DR.otf :
+
+| | avant | après |
+|---|---|---|
+| hauteur du tracé de la lettrine | 10,48 px | 80,55 px |
+| hauteur du tracé de « ó » | 10,69 px | 36,07 px |
+
+## Vérification
+
+- `test/font_scale_spec.lua` : métriques OTF/TTF contre FreeType, largeur du
+  mot cohérente entre OTF et TTF du même dessin (±5 %), avances croissantes
+  sans recouvrement, style inline et « px » respectés, lettrine présente.
+- `test/font_probe.lua` : table des métriques ci-dessus.
+  `GABC_PROBE_OTF=…/LinLibertine_DR.otf GABC_PROBE_TTF=…/LinLibertine_DRah.ttf
+  sh test/run.sh test/font_probe.lua`
