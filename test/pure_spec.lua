@@ -29,12 +29,18 @@ local hit = assert(db:lookup("Prope est jam Dóminus, * Veníte, adorémus.",
     "invitatorium", { "Solesmes 2000s" }))
 assert(tonumber(hit.id) == 15747, "lookup via sqlite3 : " .. tostring(hit.id))
 assert(hit.gabc and #hit.gabc > 20)
+-- Le GABC doit être littéral : en-tête multiligne, accents UTF-8 bruts,
+-- jamais l'emballage unistr('…\u000a…') de sqlite3 -quote récent.
+assert(hit.gabc:find("name:Prope est iam Dominus;\noffice-part:Antiphona;", 1, true),
+    "en-tête GABC multiligne perdu")
+assert(hit.gabc:find("\195", 1, true), "accents UTF-8 perdus")
+assert(not hit.gabc:find("unistr(", 1, true), "GABC emballé en unistr()")
 assert(db:close())
-print("pur: lookup via sqlite3 en sous-processus OK")
+print("pur: lookup via sqlite3 en sous-processus OK (texte littéral)")
 
--- Les trois fonctions d'invitatoire tournent aussi sans FFI ni KOReader.
--- L'adaptateur sqlite3 quote les textes accentués en unistr() : on vérifie
--- ici la structure, le rendu des textes est couvert par invitatorium_spec.
+-- Les trois fonctions d'invitatoire tournent aussi sans FFI ni KOReader ;
+-- leurs textes et GABC passent par le même adaptateur, donc on vérifie ici
+-- aussi le contenu, pas seulement la structure.
 local inv_path = os.getenv("GABC_INVITATORIUM_DB") or
     "/home/jacques/Musique/Gregorien/gabc-wt-invtone/data/export/gregobase-office.sqlite"
 if io.open(inv_path, "rb") then
@@ -47,9 +53,14 @@ if io.open(inv_path, "rb") then
     assert(#segs == 6 and segs.tone.label == "Tonus 4d solemnis")
     for i, seg in ipairs(segs) do
         assert(seg.idx == i - 1 and #seg.key == 16 and seg.gabc:find("mode:", 1, true))
+        assert(seg.gabc:find("\n", 1, true), "GABC du segment " .. i .. " sur une ligne")
+        assert(not seg.gabc:find("unistr(", 1, true), "segment emballé en unistr()")
     end
+    assert(segs[1].text:find("uenite exsultemus", 1, true), "texte de la première strophe")
     local rep = assert(inv:lookup_invitatorium_reprise("Veníte, adorémus."))
     assert(rep.key == "890b0f31524556dc" and rep.chant_id == 8170)
+    assert(rep.text == "uenite adoremus", "texte de la reprise : " .. tostring(rep.text))
+    assert(not rep.gabc:find("unistr(", 1, true), "reprise emballée en unistr()")
     assert(inv:lookup_invitatorium(8115) == nil)
     assert(inv:close())
     print("pur: invitatoire (tons, segments, reprise) OK")
