@@ -381,8 +381,11 @@ la note obligatoire et le ténor répété : Ps 14 v. 1 en 4E donnait
 `quis(hr) ha(hr)… ná(hr)` et `mon(hr)`, en 8G `quis(jr)… mon(jr)`.
 `apply_cadence` ne garde désormais `r` que sur les répétitions d'un jeton
 ouvert au-delà de la formule minimale (jgabc `lastOpen` répété, psalmtone.js
-l. 821/941) ; la première occurrence, l'intonation et le ténor sont pleins
-(`note_of`). Spécs dans `test/euouae_spec.lua` : spondaïque (aucune creuse),
-mot à deux syllabes après l'accent (une creuse, sur la surnuméraire),
-préparation longue (plusieurs creuses, flexe et ténor obligatoires pleins).
-`euouae_spec` 64/64, `tones_spec` 182/182.
+l. 821/941) et **seulement sur des syllabes de la cadence** (rôle prep/accent
+ou post-accent, `in_cadence`) : la récitation garde le ténor plein, jamais un
+`hr`/`jr` de débordement. La première occurrence, l'intonation et la flexe
+sont pleines (`note_of`). Spécs dans `test/euouae_spec.lua` : spondaïque
+(aucune creuse), dactylique `et Dóminus` en 4g (une creuse, sur `et`,
+préparation surnuméraire), préparation longue `fília Dóminus` en 4g (trois
+creuses sur les préparatoires), Ps 14 v. 1 en 4E et 8G (aucune creuse : ténor,
+intonation et flexe pleins). `euouae_spec` 65/65, `tones_spec` 182/182.
