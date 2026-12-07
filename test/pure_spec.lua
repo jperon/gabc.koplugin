@@ -32,6 +32,29 @@ assert(hit.gabc and #hit.gabc > 20)
 assert(db:close())
 print("pur: lookup via sqlite3 en sous-processus OK")
 
+-- Les trois fonctions d'invitatoire tournent aussi sans FFI ni KOReader.
+-- L'adaptateur sqlite3 quote les textes accentués en unistr() : on vérifie
+-- ici la structure, le rendu des textes est couvert par invitatorium_spec.
+local inv_path = os.getenv("GABC_INVITATORIUM_DB") or
+    "/home/jacques/Musique/Gregorien/gabc-wt-invtone/data/export/gregobase-office.sqlite"
+if io.open(inv_path, "rb") then
+    local inv = assert(lookup.open(inv_path))
+    local tones = assert(inv:list_invitatorium_tones("4"))
+    assert(#tones == 15, "tons d'invitatoire purs")
+    assert(tones[1].chant_id == 13368 and tones[6].chant_id == 14095)
+    assert(inv:list_invitatorium_tones("4", {prefs = {"Sandhofe"}})[1].chant_id == 14095)
+    local segs = assert(inv:lookup_invitatorium(14095))
+    assert(#segs == 6 and segs.tone.label == "Tonus 4d solemnis")
+    for i, seg in ipairs(segs) do
+        assert(seg.idx == i - 1 and #seg.key == 16 and seg.gabc:find("mode:", 1, true))
+    end
+    local rep = assert(inv:lookup_invitatorium_reprise("Veníte, adorémus."))
+    assert(rep.key == "890b0f31524556dc" and rep.chant_id == 8170)
+    assert(inv:lookup_invitatorium(8115) == nil)
+    assert(inv:close())
+    print("pur: invitatoire (tons, segments, reprise) OK")
+end
+
 local gabc = "(c4) Al(f)le(f)lu(fg)ia.(g.) (::)\n"
 local svg, lines, err = engine.render(gabc, 400, {})
 assert(svg and not err, err)
