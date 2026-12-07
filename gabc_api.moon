@@ -7,6 +7,10 @@ env = require "gabc_env"
 NOTE_KEY = "gabc_note_scale"
 TEXT_KEY = "gabc_text_scale"
 NABC_KEY = "gabc_nabc_scale"
+STAFF_RED_KEY = "gabc_staff_lines_red"
+STAFF_COLOR_KEY = "gabc_staff_line_color"
+-- Rouge des rubriques du bréviaire (CSS `red` de son office).
+DEFAULT_STAFF_COLOR = "#ff0000"
 
 -- L'empreinte du moteur change avec son code source ; le sidecar est la même clé
 -- que celle utilisée par le chargeur à empreintes du plugin.
@@ -32,6 +36,37 @@ setting_factor = (key, lo, hi) ->
   number = math.max lo, math.min hi, number
   number / 100
 
+setting_value = (key) ->
+  ok, read = pcall (env.get!).read_setting, key
+  return nil unless ok
+  read
+
+normalize_color = (value) ->
+  return nil unless type(value) == "string"
+  hex = value\match "^#?(%x%x%x%x%x%x)$"
+  hex and "#" .. hex\lower!
+
+-- Couleur effective des lignes de portée : `staff_line_red = false` (ou le
+-- réglage décoché) les noircit ; sinon `staff_line_color`, le réglage, puis
+-- le rouge du bréviaire. Noir = rendu identique à celui d'avant l'option.
+staff_line_color = (opts) ->
+  opts = opts or {}
+  red = opts.staff_line_red
+  red = setting_value STAFF_RED_KEY if red == nil
+  return "#000000" if red == false
+  color = normalize_color(opts.staff_line_color) or
+    normalize_color(setting_value(STAFF_COLOR_KEY))
+  color or DEFAULT_STAFF_COLOR
+
+-- Une couleur autre que le noir demande une rastérisation RGB (le rouge doit
+-- survivre au PNG) ; le noir garde le gris 8 bpp, plus léger. Le format entre
+-- dans l'empreinte pour qu'un ancien PNG gris ne soit jamais servi.
+is_colored = (color) ->
+  color and color != "#000" and color != "#000000"
+
+color_key = (color) ->
+  (color or "") .. (is_colored(color) and "/rgb" or "/gray")
+
 default_cache_dir = ->
   ok, dir = pcall (env.get!).data_dir
   if ok and dir
@@ -39,7 +74,7 @@ default_cache_dir = ->
   else
     "tmp/api-cache"
 
-cache_name = (gabc, width, note, text, nabc, mode, split) ->
+cache_name = (gabc, width, note, text, nabc, mode, split, staff_color) ->
   digest = (env.get!).sha1 table.concat({
     gabc
     tostring width
@@ -48,6 +83,7 @@ cache_name = (gabc, width, note, text, nabc, mode, split) ->
     tostring nabc
     tostring(mode or "")
     split and "split" or "whole"
+    color_key(staff_color)
     engine_version!
   }, "\0")
   digest .. ".png"
@@ -93,8 +129,9 @@ ensure_dir = (dir) ->
   dir
 
 -- Rend un SVG (entier ou tranche) en PNG, à l'échelle zoom, largeur width.
-draw_png = (svg, width, height, zoom, path) ->
-  ok, drawn, err = pcall (env.get!).rasterize, svg, width, height, zoom, path
+-- `color` demande un PNG RGB : MuPDF/BlitBuffer reste en gris 8 bpp sinon.
+draw_png = (svg, width, height, zoom, path, color) ->
+  ok, drawn, err = pcall (env.get!).rasterize, svg, width, height, zoom, path, color
   return nil, err or tostring drawn unless ok and drawn
   drawn
 
@@ -113,7 +150,8 @@ render_png = (gabc, opts) ->
   nabc = opts.nabc_scale or setting_factor NABC_KEY, 50, 200
   dir = opts.cache_dir or default_cache_dir!
   split = opts.split_lines == true
-  path = dir .. "/" .. cache_name gabc, width, note, text, nabc, opts.mode, split
+  color = staff_line_color opts
+  path = dir .. "/" .. cache_name gabc, width, note, text, nabc, opts.mode, split, color
   if split
     cached = read_split_cache path, dir
     return cached if cached
@@ -128,16 +166,19 @@ render_png = (gabc, opts) ->
   return nil, "moteur GABC indisponible : " .. tostring engine unless ok
   engine.set_sizes note, text, nabc
   engine.path = nil
-  svg, lines, engrave_error = engine.render gabc, width, mode: opts.mode
+  svg, lines, engrave_error = engine.render gabc, width,
+    mode: opts.mode
+    staff_line_color: color
   unless svg
     return nil, engine.readable_error engrave_error
   svg_w, svg_h = engine.parse_size svg
   svg_w = width unless svg_w and svg_w > 0
   zoom = width / svg_w
+  colored = is_colored color
   ensure_dir dir
   unless split
     height = math.max 1, math.ceil svg_h * zoom
-    drawn, err = draw_png svg, width, height, zoom, path
+    drawn, err = draw_png svg, width, height, zoom, path, colored
     return nil, err unless drawn
     return path, nil
 
@@ -149,7 +190,7 @@ render_png = (gabc, opts) ->
     height = math.max 1, math.ceil (y1 - y0) * zoom
     piece = engine.svg_for_page svg, y0, y1
     slice_path = string.format "%s-%02d.png", stem, i
-    drawn, err = draw_png piece, width, height, zoom, slice_path
+    drawn, err = draw_png piece, width, height, zoom, slice_path, colored
     return nil, err unless drawn
     names[#names + 1] = slice_path\match "([^/]+)$"
   written, err = write_split_manifest path, names
@@ -159,7 +200,8 @@ render_png = (gabc, opts) ->
 
 M = {
   :render_png
-  :NOTE_KEY, :TEXT_KEY, :NABC_KEY
+  :NOTE_KEY, :TEXT_KEY, :NABC_KEY, :STAFF_RED_KEY, :STAFF_COLOR_KEY
+  :DEFAULT_STAFF_COLOR
 
   available: ->
     ok, engine = pcall require, "gabc_engine"
@@ -178,7 +220,7 @@ M = {
       opts.note_scale or setting_factor(NOTE_KEY, 10, 400),
       opts.text_scale or setting_factor(TEXT_KEY, 10, 300),
       opts.nabc_scale or setting_factor(NABC_KEY, 50, 200),
-      opts.mode)
+      opts.mode, nil, staff_line_color(opts))
 }
 
 M

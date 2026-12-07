@@ -24,9 +24,13 @@ bouton Back comme dans les autres lecteurs. En bas : « page / pages », barre d
 progression, appui court pour naviguer au prorata, appui long pour masquer.
 
 Réglages : **GABC settings → Sizes…** (notes, texte, NABC en pourcents, avec
-bornes, Reset, Apply), **Rotate 90°**, **Show position bar**. Valeurs mémorisées
-dans `gabc_note_scale`, `gabc_text_scale`, `gabc_nabc_scale`, `gabc_rotation`,
-`gabc_footer_visible`. La gravure utilise la mesure FreeType de Nimbus Roman
+bornes, Reset, Apply), **Rotate 90°**, **Show position bar**, **Red staff
+lines** (coché par défaut) et **Staff line color** (rouge du bréviaire
+`#ff0000` par défaut, tons prédéfinis ou hexadécimal libre ; seules les lignes
+de portée et supplémentaires changent, notes, clés et texte restent noirs).
+Valeurs mémorisées dans `gabc_note_scale`, `gabc_text_scale`, `gabc_nabc_scale`,
+`gabc_rotation`, `gabc_footer_visible`, `gabc_staff_lines_red` et
+`gabc_staff_line_color`. La gravure utilise la mesure FreeType de Nimbus Roman
 (famille `serif`, celle que MuPDF dessine), une marge de ≈ 3 mm, et coupe les
 pages entre deux portées.
 
@@ -73,10 +77,14 @@ local path, err = api.render_png(gabc_source, { width_px = 600 })
 dans `Trapper:dismissableRunInSubprocess(...)`. Le sous-processus doit recevoir
 `FONTDIR` (dossier KOReader contenant `urw/`). `opts` : `width_px`
 (obligatoire), `note_scale`, `text_scale`, `nabc_scale`, `cache_dir`,
-`split_lines`, `mode`. Sans `split_lines`, une image pour tout le score ; avec
-`split_lines = true`, une liste ordonnée d'images, une par système. Le PNG est
-en niveaux de gris sur fond blanc, nommé d'après `sha1(gabc, largeur, échelles,
-mode, découpe, version du moteur)` : un second appel identique ne regrave rien.
+`split_lines`, `mode`, `staff_line_red` (booléen, défaut vrai) et
+`staff_line_color` (hex, défaut `#ff0000`). Sans `split_lines`, une image pour
+tout le score ; avec `split_lines = true`, une liste ordonnée d'images, une par
+système. Le PNG est en niveaux de gris sur fond blanc quand les lignes sont
+noires, en RGB(A) sinon (le rouge des lignes doit survivre à la
+rastérisation) ; il est nommé d'après
+`sha1(gabc, largeur, échelles, mode, découpe, couleur des lignes, version du
+moteur)` : un second appel identique ne regrave rien.
 
 `gabc_lookup.open` lit la base en **lecture seule** (`meta.schema_version = 1`,
 tables `chants`, `texts`, `matches`, `segments`, `response_parts`,

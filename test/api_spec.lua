@@ -12,7 +12,9 @@ os.execute("rm -rf '" .. cache_dir .. "'")
 os.execute("mkdir -p '" .. cache_dir .. "'")
 
 local gabc = "(c4) Al(f)le(f)lu(fg)ia.(g.) (::)\n"
-local opts = {width_px = 640, cache_dir = cache_dir}
+-- Lignes noires : ce spec teste le PNG gris 8 bpp et le cache ; la
+-- rastérisation RGB des lignes colorées est couverte par staff_color_spec.
+local opts = {width_px = 640, cache_dir = cache_dir, staff_line_red = false}
 
 assert(api.available())
 local missing, err = api.render_png(gabc, {cache_dir = cache_dir})
@@ -69,6 +71,7 @@ example:close()
 -- Une autre échelle change l'empreinte ; un GABC invalide renvoie une erreur.
 local scaled = api.render_png(gabc, {
     width_px = 640, cache_dir = cache_dir, note_scale = 1.5,
+    staff_line_red = false,
 })
 assert(scaled and scaled ~= path, "l'échelle doit faire partie de l'empreinte")
 local bad, bad_err = api.render_png("sans notes", opts)
@@ -87,11 +90,14 @@ os.execute("mkdir -p '" .. split_dir .. "'")
 local multi = assert(io.open(root .. "/test/corpus/fixture-ad-te-domine-verse-1.gabc", "rb"))
 local multi_gabc = multi:read("*a")
 multi:close()
-local whole = api.render_png(multi_gabc, {width_px = 640, cache_dir = split_dir})
+local whole = api.render_png(multi_gabc, {
+    width_px = 640, cache_dir = split_dir, staff_line_red = false,
+})
 assert(whole and whole:sub(-4) == ".png", "rendu entier attendu: " .. tostring(whole))
 local whole_w, whole_h = inspect(whole)
 local parts = api.render_png(multi_gabc, {
     width_px = 640, cache_dir = split_dir, split_lines = true,
+    staff_line_red = false,
 })
 assert(type(parts) == "table", "split_lines doit renvoyer une liste")
 assert(#parts >= 2, "un GABC à plusieurs systèmes doit donner plusieurs PNG")
@@ -115,6 +121,7 @@ f2:write("SENTINELLE")
 f2:close()
 local again_parts = api.render_png(multi_gabc, {
     width_px = 640, cache_dir = split_dir, split_lines = true,
+    staff_line_red = false,
 })
 assert(#again_parts == #parts and again_parts[1] == sentinel, "liste de tranches instable")
 f2 = assert(io.open(sentinel, "rb"))

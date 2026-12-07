@@ -23,6 +23,9 @@ local TEXT_KEY = "gabc_text_scale"
 local NABC_KEY = "gabc_nabc_scale"
 local ROTATION_KEY = "gabc_rotation"
 local FOOTER_KEY = "gabc_footer_visible"
+local STAFF_RED_KEY = "gabc_staff_lines_red"
+local STAFF_COLOR_KEY = "gabc_staff_line_color"
+local DEFAULT_STAFF_COLOR = "#ff0000"
 local MIN_NOTE = 10
 local MAX_NOTE = 400
 local MIN_TEXT = 10
@@ -94,6 +97,62 @@ save_footer_visible = function(visible)
   G_reader_settings:flush()
   return value
 end
+local get_staff_lines_red
+get_staff_lines_red = function()
+  return G_reader_settings:readSetting(STAFF_RED_KEY) ~= false
+end
+local save_staff_lines_red
+save_staff_lines_red = function(enabled)
+  local value = enabled ~= false
+  G_reader_settings:saveSetting(STAFF_RED_KEY, value)
+  G_reader_settings:flush()
+  return value
+end
+local normalize_color
+normalize_color = function(value)
+  if not (type(value) == "string") then
+    return nil
+  end
+  local hex = value:match("^#?(%x%x%x%x%x%x)$")
+  return hex and "#" .. hex:lower()
+end
+local get_staff_line_color
+get_staff_line_color = function()
+  return normalize_color(G_reader_settings:readSetting(STAFF_COLOR_KEY)) or DEFAULT_STAFF_COLOR
+end
+local save_staff_line_color
+save_staff_line_color = function(color)
+  local value = normalize_color(color) or DEFAULT_STAFF_COLOR
+  G_reader_settings:saveSetting(STAFF_COLOR_KEY, value)
+  G_reader_settings:flush()
+  return value
+end
+local staff_line_color
+staff_line_color = function()
+  if get_staff_lines_red() then
+    return get_staff_line_color()
+  else
+    return "#000000"
+  end
+end
+local COLOR_CHOICES = {
+  {
+    label = "Breviary red",
+    color = DEFAULT_STAFF_COLOR
+  },
+  {
+    label = "Dark red",
+    color = "#8b0000"
+  },
+  {
+    label = "Sepia",
+    color = "#704214"
+  },
+  {
+    label = "Black",
+    color = "#000000"
+  }
+}
 local SettingsDialog, M
 do
   local _with_0 = FocusManager:extend({
@@ -383,6 +442,9 @@ M = {
   FOOTER_KEY = FOOTER_KEY,
   STEP = STEP,
   DEFAULT = DEFAULT,
+  STAFF_RED_KEY = STAFF_RED_KEY,
+  STAFF_COLOR_KEY = STAFF_COLOR_KEY,
+  DEFAULT_STAFF_COLOR = DEFAULT_STAFF_COLOR,
   MIN_NOTE = MIN_NOTE,
   MAX_NOTE = MAX_NOTE,
   MIN_TEXT = MIN_TEXT,
@@ -416,6 +478,11 @@ M = {
   save_rotation = save_rotation,
   get_footer_visible = get_footer_visible,
   save_footer_visible = save_footer_visible,
+  get_staff_lines_red = get_staff_lines_red,
+  save_staff_lines_red = save_staff_lines_red,
+  get_staff_line_color = get_staff_line_color,
+  save_staff_line_color = save_staff_line_color,
+  staff_line_color = staff_line_color,
   save = function(key, value)
     value = clamp(key, value)
     G_reader_settings:saveSetting(key, value)
@@ -503,6 +570,72 @@ M = {
     UIManager:show(dialog)
     return dialog
   end,
+  color_menu_items = function(on_change)
+    local make
+    make = function(choice)
+      return {
+        text = _(choice.label),
+        radio = true,
+        checked_func = function()
+          return M.get_staff_line_color() == choice.color
+        end,
+        callback = function()
+          M.save_staff_line_color(choice.color)
+          if on_change then
+            return on_change("layout")
+          end
+        end
+      }
+    end
+    local items = { }
+    for _index_0 = 1, #COLOR_CHOICES do
+      local choice = COLOR_CHOICES[_index_0]
+      items[#items + 1] = make(choice)
+    end
+    items[#items + 1] = {
+      text = _("Custom hex…"),
+      callback = function()
+        return M.show_color_dialog(on_change)
+      end
+    }
+    return items
+  end,
+  show_color_dialog = function(on_change)
+    local InputDialog = require("ui/widget/inputdialog")
+    local dialog = nil
+    local apply
+    apply = function()
+      local color = M.save_staff_line_color(dialog:getInputText())
+      UIManager:close(dialog)
+      if on_change then
+        on_change("layout")
+      end
+      return color
+    end
+    dialog = InputDialog:new({
+      title = _("Staff line color"),
+      input = M.get_staff_line_color(),
+      description = _("Hex colour (6 digits), e.g. #ff0000"),
+      buttons = {
+        {
+          {
+            text = _("Cancel"),
+            callback = function()
+              return UIManager:close(dialog)
+            end
+          },
+          {
+            text = _("Apply"),
+            is_enter_default = true,
+            callback = apply
+          }
+        }
+      }
+    })
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
+    return dialog
+  end,
   menu_items = function(on_change, rotate_ctx)
     local items = {
       {
@@ -524,6 +657,24 @@ M = {
         end
       }
     }
+    table.insert(items, {
+      text = _("Red staff lines"),
+      checked_func = function()
+        return M.get_staff_lines_red()
+      end,
+      callback = function()
+        M.save_staff_lines_red(not M.get_staff_lines_red())
+        if on_change then
+          return on_change("layout")
+        end
+      end
+    })
+    table.insert(items, {
+      text = _("Staff line color"),
+      sub_item_table_func = function()
+        return M.color_menu_items(on_change)
+      end
+    })
     table.insert(items, {
       text = _("Rotate 90°"),
       select_enabled_func = function()

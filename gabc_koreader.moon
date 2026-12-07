@@ -59,9 +59,11 @@ M = {
       require "ffi/drawcontext"
     ok, ok and nil or tostring err
 
-  -- Rastérisation d'une tranche SVG en PNG (gris, fond blanc). Le tampon
-  -- BlitBuffer est libéré ici : l'appelant ne reçoit qu'un chemin de fichier.
-  rasterize: (svg, width, height, zoom, path) ->
+  -- Rastérisation d'une tranche SVG en PNG. `color` demande un tampon RGB
+  -- (couleur des lignes de portée) ; sinon gris 8 bpp comme avant. Fond blanc
+  -- opaque, sans transparence. Le tampon BlitBuffer est libéré ici :
+  -- l'appelant ne reçoit qu'un chemin de fichier.
+  rasterize: (svg, width, height, zoom, path, color) ->
     ok, modules = pcall ->
       require "ffi/loadlib"
       {
@@ -74,7 +76,7 @@ M = {
     page = nil
     bb = nil
     ok, err = pcall ->
-      doc\setColorRendering false
+      doc\setColorRendering color == true
       page = doc\openPage 1
       dc = modules.drawcontext.new!
       dc\setZoom zoom

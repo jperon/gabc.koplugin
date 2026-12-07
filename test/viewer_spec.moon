@@ -322,6 +322,7 @@ settings_stub = {
   get: (key) -> values[key]
   get_footer_visible: -> true
   save_footer_visible: (visible) -> values.gabc_footer_visible = visible
+  staff_line_color: -> "#ff0000"
   -- Simule l'application du dialogue : 120/90/150 sont enregistrés puis
   -- notifiés au visualiseur, qui doit les recharger avant de rouvrir.
   show_dialog: (on_apply) ->
