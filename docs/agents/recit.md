@@ -263,3 +263,40 @@ latin_spec.lua cache_spec.lua`.
   physiquement : les hauteurs viennent des GABC GregoBase et des formules
   jgabc, les pages LU citées décrivent les cadences (1/2 accents,
   préparatoires) mais les notes y sont en notation image.
+
+### Correctif J4 — pointage conforme à jgabc (2026-12-07)
+
+L'écart mesuré dans
+`/tmp/breviarium-worktrees/psalmi/docs/agents/cantus.md` (« Pointage des
+versets », 10 versets sur 10 en divergence) est corrigé dans gabc.koplugin.
+Chaque cause a été revérifiée dans jgabc (commit `ae42fa8`) :
+
+- accents par défaut : `psalmtone.js:493–504` donne un accent qu'aux mots de
+  deux syllabes (première syllabe) et, au-delà, à la seule des trois
+  dernières syllabes contenant `[AEIOUYÆŒæœ]` ; les monosyllabes `et`, `ex`,
+  `A`, `te` restent romains. Le port accentuait ces monosyllabes et prenait
+  la première voyelle du mot ;
+- accents implicites : `psalmtone.js:505–514` pose l'accent tous les deux
+  syllabes en remontant de la fin, **par membre de verset** : jgabc appelle
+  `addBoldItalic` séparément sur les deux moitiés (`propers.js:2785–2786`).
+  Le port calculait cette passe sur le verset entier ;
+- `mark` : `psalmtone.js:1289–1348` ne lit que `s.accent`, applique
+  `sylsAfterBold` (issu de `getGabcTones`) et n'exige pas `accent == false`
+  pour mettre une syllabe en italique. Le port lisait `accent or implicit`,
+  ignorait `sylsAfterBold` et laissait une syllabe accentuée romaine au lieu
+  de la mettre en italique ;
+- cadences : `getGabcTones` (`psalmtone.js:1079–1172`) lit `prep=0` aux
+  médiances 1, 2, 3, 5, 6, 7, 8, `prep=3` au peregrinus, et un `after`
+  non nul à la médiation 3 et à la terminaison 4. Le port avait relevé ces
+  nombres à la main ;
+- `segments` : `*` est un séparateur unique (`* `), pas deux espaces après
+  la marque.
+
+Fait : `test/pointing_spec.lua` compare 34 versets réels (huit du Ps. 109,
+Gloria Patri, Sicut erat, Magnificat, trois versets minimum pour chacun des
+huit tons et le peregrinus), soit 862 segments, aux vecteurs générés en
+exécutant `psalmtone.js` sous Node (harnais `tmp/pointage-oracle/`). Résultat
+**0 écart**, 1 831 assertions dont 35 GABC gravés sans erreur. `psalm_verse`
+produit une sortie **octet pour octet identique** sur ces 34 versets avant et
+après le correctif ; `latin_spec` 43/43, `tones_spec` 166/166, `cache_spec`
+35 modules `.lua`/`.sha256` à jour.

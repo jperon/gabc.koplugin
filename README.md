@@ -91,7 +91,7 @@ Trois modules sans UI sont fournis à côté du visualiseur :
 | `gabc_norm` | `normalize_text(text)`, `text_key(normalized)`, `key_for(text)` | normalisation DO et clé sha1/16 hex (port de `lyrics.coffee`) |
 | `gabc_lookup` | `open(db_path)`, `handle\lookup(text, genre, prefs)`, `handle\lookup_responsory(text, prefs)`, `handle\versions!`, `handle\meta!`, `handle\close!` | recherche d'un chant par texte, ou d'un répons en parties |
 | `gabc_api` | `render_png(gabc, opts)`, `path_for(gabc, opts)`, `available()` | gravure PNG complète et cache disque |
-| `gabc_latin` | `hyphenate(word)`, `syllables(text)`, `consonantal_j(parts)`, `mark(syls, accents, prep)`, `segments(syls)` | syllabification latine (`la_VA`), accents, marquage accent/préparation |
+| `gabc_latin` | `hyphenate(word)`, `syllables(text)`, `consonantal_j(parts)`, `add_implicit_accents(syls)`, `mark(syls, accents, prep, after)`, `segments(syls)` | syllabification latine (`la_VA`), accents, marquage accent/préparation |
 | `gabc_tones` | `psalm_verse(texte, ton, opts)`, `pointed_text(texte, ton)`, `parse_verse`, `resolve`, `fixed` | psalmodie générique : texte + ton → GABC, ou segments pointés |
 
 ### Psalmodie générique (`gabc_latin`, `gabc_tones`)
@@ -131,7 +131,11 @@ domaine public) — `psalmtone.js` (accents implicites, monosyllabes, mots
 hébreux, cadences à un ou deux accents, `addBoldItalic`), `gabc-latin-syllables.js`,
 `gabc-latin-accents.js`, `jquery.hypher.js` et `patterns/la-hypher.js`
 (modèle `la_VA`). Le texte DO garde ses accents : rien n'est deviné quand
-l'accent y est déjà marqué.
+l'accent y est déjà marqué. Les accents par défaut et implicites suivent
+`Syl.syllabify('la')` (`psalmtone.js:493–514`), appliqués séparément à chaque
+membre du verset ; les cadences (accents, préparatoires et syllabes laissées
+romaines après le dernier accent) sont relevées par `getGabcTones`
+(`psalmtone.js:1079–1172`), et non à la main.
 
 ### Appel depuis un autre plugin
 
@@ -280,8 +284,13 @@ le CoffeeScript) donnent **497/497 clés retrouvées**. Le format est
 `sh test/run.sh [spec...]` accepte un ou plusieurs noms de specs ; sans
 argument, il lance toutes les `test/*_spec.lua`. Les specs ciblées de
 psalmodie sont `test/latin_spec.lua` (30 vecteurs Hypher `la_VA` relevés sur
-jgabc, 43 assertions) et `test/tones_spec.lua` (un verset réel par ton
-1–8 + peregrinus, 166 assertions, 27 GABC gravés sans erreur). `test/response_spec.lua`
+jgabc, 43 assertions), `test/tones_spec.lua` (un verset réel par ton
+1–8 + peregrinus, 166 assertions, 27 GABC gravés sans erreur) et
+`test/pointing_spec.lua` (34 versets réels dont les huit du Ps. 109, le Gloria
+Patri et le Magnificat, au moins trois par ton 1–8 et peregrinus : 862 segments
+comparés **exactement** — texte et rôle — aux vecteurs de
+`test/fixtures/pointing_vectors.lua` relevés en exécutant `psalmtone.js` sous
+Node ; 1 831 assertions, 35 GABC gravés sans erreur). `test/response_spec.lua`
 vérifie `lookup_responsory` sur `test/fixtures/response_mini.sqlite` (86 ko),
 miniature construite à partir de GABC et de textes DO réels (Noël « Qui natus
 es de María Vírgine », Complies « In manus tuas », répons ordinaire « Qui
