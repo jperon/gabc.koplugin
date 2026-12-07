@@ -43,6 +43,26 @@ grande échelle (texte de base multiplié par `scaleBySize`) le lyrique paraît
 ~3× trop petit, et la lettrine, ajustée à sa taille de lignes (style inline),
 retombe à 16 px.
 
+## Seconde cause : attributs lus dans `source-index` (2026-12-07, après 1be7bce)
+
+La taille était bonne, mais le texte restait faux (syllabes superposées,
+lettrine « D » réduite à sa moitié droite « ) », « R/ » chevauchant le mot
+suivant).
+
+`attribute(attrs, name)` cherchait `name="…"` n'importe où dans la chaîne
+d'attributs. `x="…"` se trouvait donc dans `source-index="…"` :
+
+1. pour `<text source-index="6" x="-6.98">`, x valait 6 ;
+2. pour chaque `<tspan source-index="0">`, x valait 0, ce qui remettait le
+   stylo à zéro : toutes les syllabes étaient gravées au même x, et la
+   lettrine centrée (`text-anchor="middle"`) débordait à gauche du cadre.
+
+La lecture énumère maintenant les paires nom/valeur complètes.
+
+Dans la même foulée, `layout` et `outline` appliquent le crénage de la face
+(`FT_Get_Kerning`, non mis à l'échelle) : la largeur mesurée pour la mise en
+page est celle du dessin gravé, glyphes et crénage compris.
+
 ## Avant / après
 
 Texte de base 60 px, `initial-style: 2`, LinLibertine_DR.otf :
@@ -57,6 +77,9 @@ Texte de base 60 px, `initial-style: 2`, LinLibertine_DR.otf :
 - `test/font_scale_spec.lua` : métriques OTF/TTF contre FreeType, largeur du
   mot cohérente entre OTF et TTF du même dessin (±5 %), avances croissantes
   sans recouvrement, style inline et « px » respectés, lettrine présente.
+- `test/text_outline_spec.lua` : après conversion du texte en tracés, deux
+  syllabes successives ne se recouvrent pas et la lettrine centrée reste dans
+  son cadre, avec Libertine OTF et Noto Serif TTF.
 - `test/font_probe.lua` : table des métriques ci-dessus.
   `GABC_PROBE_OTF=…/LinLibertine_DR.otf GABC_PROBE_TTF=…/LinLibertine_DRah.ttf
   sh test/run.sh test/font_probe.lua`

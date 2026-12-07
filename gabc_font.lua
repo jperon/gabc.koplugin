@@ -196,6 +196,15 @@ new_measure_font = function(path, index)
   local face = loaded.face
   local ft = ffi.loadlib("freetype", "6")
   local flags = ft.FT_LOAD_NO_SCALE + ft.FT_LOAD_NO_HINTING
+  local kerning
+  kerning = function(target, left, right)
+    local vector = ffi.new("FT_Vector[1]")
+    if ft.FT_Get_Kerning(target, left, right, 2, vector) == 0 then
+      return tonumber(vector[0].x)
+    else
+      return 0
+    end
+  end
   local units_per_em = tonumber(face.units_per_EM)
   if units_per_em == 0 then
     units_per_em = 1000
@@ -203,6 +212,7 @@ new_measure_font = function(path, index)
   local layout
   layout = function(text)
     local pen = 0
+    local previous = nil
     local min_x = math.huge
     local max_y = -math.huge
     local min_y = math.huge
@@ -210,6 +220,9 @@ new_measure_font = function(path, index)
     for _index_0 = 1, #_list_0 do
       local cp = _list_0[_index_0]
       local glyph_index = ft.FT_Get_Char_Index(face, cp)
+      if previous and previous ~= 0 and glyph_index ~= 0 then
+        pen = pen + kerning(face, previous, glyph_index)
+      end
       ft.FT_Load_Glyph(face, glyph_index, flags)
       local metrics = face.glyph.metrics
       local advance = tonumber(metrics.horiAdvance)
@@ -223,6 +236,7 @@ new_measure_font = function(path, index)
         min_y = math.min(min_y, bearing_y - height)
       end
       pen = pen + advance
+      previous = glyph_index
     end
     if min_x == math.huge then
       min_x, max_y, min_y = 0, 0, 0
@@ -240,6 +254,8 @@ new_measure_font = function(path, index)
   outline = function(text, scale, x, y, shear, fallback)
     shear = shear or 0
     local pen = 0
+    local previous = nil
+    local previous_target = nil
     local parts = { }
     local transform
     transform = function(gx, gy)
@@ -257,6 +273,9 @@ new_measure_font = function(path, index)
         target = fallback.face
         glyph_index = ft.FT_Get_Char_Index(target, cp)
         factor = units_per_em / fallback.unitsPerEm
+      end
+      if previous and previous_target == face and target == face and previous ~= 0 and glyph_index ~= 0 then
+        pen = pen + kerning(face, previous, glyph_index)
       end
       ft.FT_Load_Glyph(target, glyph_index, flags)
       local metrics = target.glyph.metrics
@@ -283,6 +302,8 @@ new_measure_font = function(path, index)
         end
       end
       pen = pen + (advance * factor)
+      previous = glyph_index
+      previous_target = target
     end
     return table.concat(parts, " "), pen * scale
   end
@@ -328,8 +349,12 @@ default_font = function()
 end
 local attribute
 attribute = function(attrs, name)
-  local pattern = (name:gsub("([^%w])", "%%%1")) .. '="([^"]*)"'
-  return attrs:match(pattern)
+  for key, value in attrs:gmatch('([%w:_%-]+)="([^"]*)"') do
+    if key == name then
+      return value
+    end
+  end
+  return nil
 end
 local style_properties
 style_properties = function(style)

@@ -193,15 +193,29 @@ new_measure_font = (path, index) ->
   face = loaded.face
   ft = ffi.loadlib "freetype", "6"
   flags = ft.FT_LOAD_NO_SCALE + ft.FT_LOAD_NO_HINTING
+  -- Crénage du couple en unités de police (FT_KERNING_UNSCALED = 2), la
+  -- même valeur pour layout et outline.
+  kerning = (target, left, right) ->
+    vector = ffi.new "FT_Vector[1]"
+    if ft.FT_Get_Kerning(target, left, right, 2, vector) == 0
+      tonumber vector[0].x
+    else
+      0
   units_per_em = tonumber face.units_per_EM
   units_per_em = 1000 if units_per_em == 0
   layout = (text) ->
     pen = 0
+    previous = nil
     min_x = math.huge
     max_y = -math.huge
     min_y = math.huge
     for cp in *codepoints text
       glyph_index = ft.FT_Get_Char_Index face, cp
+      -- Même crénage que dans outline : le couple précédent/courant, dans la
+      -- même face, en unités de police. Un glyphe absent (index 0) est rendu
+      -- par la police de repli, sans crénage : outline fait de même.
+      if previous and previous != 0 and glyph_index != 0
+        pen += kerning face, previous, glyph_index
       ft.FT_Load_Glyph face, glyph_index, flags
       metrics = face.glyph.metrics
       advance = tonumber metrics.horiAdvance
@@ -214,6 +228,7 @@ new_measure_font = (path, index) ->
         max_y = math.max max_y, bearing_y
         min_y = math.min min_y, bearing_y - height
       pen += advance
+      previous = glyph_index
     if min_x == math.huge
       min_x, max_y, min_y = 0, 0, 0
     {
@@ -227,6 +242,8 @@ new_measure_font = (path, index) ->
   outline = (text, scale, x, y, shear, fallback) ->
     shear = shear or 0
     pen = 0
+    previous = nil
+    previous_target = nil
     parts = {}
     transform = (gx, gy) ->
       sx = x + (pen + gx) * scale - shear * gy * scale
@@ -240,6 +257,11 @@ new_measure_font = (path, index) ->
         target = fallback.face
         glyph_index = ft.FT_Get_Char_Index target, cp
         factor = units_per_em / fallback.unitsPerEm
+      -- Même crénage que layout, et seulement quand le glyphe vient de la
+      -- face principale (le repli n'a pas de crénage dans layout non plus).
+      if previous and previous_target == face and target == face and
+          previous != 0 and glyph_index != 0
+        pen += kerning face, previous, glyph_index
       ft.FT_Load_Glyph target, glyph_index, flags
       metrics = target.glyph.metrics
       advance = tonumber metrics.horiAdvance
@@ -261,6 +283,8 @@ new_measure_font = (path, index) ->
           first = last + 1
         glyph_outline.points = saved_points if factor != 1
       pen += advance * factor
+      previous = glyph_index
+      previous_target = target
     table.concat(parts, " "), pen * scale
   {
     unitsPerEm: units_per_em
@@ -300,10 +324,13 @@ default_font = ->
 -- Texte SVG -> tracés
 ----------------------------------------------------------------------------
 
--- Attribut d'une balise (les noms SVG contiennent des tirets).
+-- Attribut d'une balise, par nom complet : une correspondance de motif
+-- `x="…"` trouverait aussi le suffixe de `source-index="…"` (et ramènerait le
+-- stylo à 0 pour chaque tspan), d'où un balayage des paires nom/valeur.
 attribute = (attrs, name) ->
-  pattern = (name\gsub "([^%w])", "%%%1") .. '="([^"]*)"'
-  attrs\match pattern
+  for key, value in attrs\gmatch '([%w:_%-]+)="([^"]*)"'
+    return value if key == name
+  nil
 
 -- Déclarations d'un attribut style="clé: valeur; …".
 style_properties = (style) ->
