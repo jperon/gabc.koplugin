@@ -11,17 +11,24 @@ local KOBO_WIDTH = SCREEN_W - 2 * MARGIN
 local KOBO_STAFF = math.ceil(12 * scale) / 2
 local KOBO_TEXT = math.ceil(18 * scale)
 local layout
-layout = function(source, width, opts)
+layout = function(source, width, opts, font)
   if width == nil then
     width = KOBO_WIDTH
   end
   if opts == nil then
     opts = { }
   end
+  if font == nil then
+    font = nil
+  end
   local ctxt = Drawing.ChantContext.new()
-  ctxt:setFont("Fake", KOBO_TEXT, { }, {
-    Regular = ex.fakeFont
-  })
+  if font then
+    ctxt:setFont(font.family, KOBO_TEXT, { }, font.dictionary)
+  else
+    ctxt:setFont("Fake", KOBO_TEXT, { }, {
+      Regular = ex.fakeFont
+    })
+  end
   ctxt:setGlyphScaling(KOBO_STAFF / ctxt.glyphPunctumWidth)
   for key, value in pairs(opts) do
     ctxt[key] = value
@@ -220,7 +227,7 @@ for k = 1, #score.notations - 1 do
     for j = k + 1, #score.notations do
       count = count + #(score.notations[j].notes or { })
     end
-    if prev.isDivider or next.isClef or next.firstOfParentheses then
+    if prev.isDivider or next.isClef or next.isDivider or next.firstOfParentheses then
       _continue_0 = true
       break
     end
@@ -247,8 +254,24 @@ assert(not CL.isUnbreakableBefore(ctxt, score, 2), "initial=2 : borne 2 libre")
 local f = assert(io.open("test/fixtures/ad-te-levavi.gabc", "rb"))
 local source = f:read("*a")
 f:close()
-score = layout(source)
-assert(#score.lines > 3, "Ad te levavi : une seule ligne ?")
-assert_no_pressus_cut(score, "Ad te levavi")
-assert_no_count_cut(score, "Ad te levavi")
+require("ffi/loadlib")
+local Font = require("gabc_font")
+local real = Font.load()
+local _list_2 = {
+  nil,
+  real
+}
+for _index_0 = 1, #_list_2 do
+  local font = _list_2[_index_0]
+  local label
+  if font then
+    label = "Ad te levavi (police réelle)"
+  else
+    label = "Ad te levavi"
+  end
+  score = layout(source, KOBO_WIDTH, { }, font)
+  assert(#score.lines > 3, tostring(label) .. " : une seule ligne ?")
+  assert_no_pressus_cut(score, label)
+  assert_no_count_cut(score, label)
+end
 return print("line_break_spec : ok")

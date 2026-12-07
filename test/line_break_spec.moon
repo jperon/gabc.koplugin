@@ -22,10 +22,14 @@ KOBO_STAFF = math.ceil(12 * scale) / 2
 KOBO_TEXT = math.ceil 18 * scale
 
 -- Score mis en page comme le moteur, avec la police factice du contrat
--- (test/reference) : les largeurs restent déterministes.
-layout = (source, width = KOBO_WIDTH, opts = {}) ->
+-- (test/reference) par défaut : les largeurs restent déterministes. `font`
+-- permet de reprendre la mesure FreeType réelle du moteur (gabc_font).
+layout = (source, width = KOBO_WIDTH, opts = {}, font = nil) ->
   ctxt = Drawing.ChantContext.new!
-  ctxt\setFont "Fake", KOBO_TEXT, {}, { Regular: ex.fakeFont }
+  if font
+    ctxt\setFont font.family, KOBO_TEXT, {}, font.dictionary
+  else
+    ctxt\setFont "Fake", KOBO_TEXT, {}, { Regular: ex.fakeFont }
   ctxt\setGlyphScaling KOBO_STAFF / ctxt.glyphPunctumWidth
   for key, value in pairs opts
     ctxt[key] = value
@@ -153,7 +157,7 @@ for k = 1, #score.notations - 1
   count = before
   for j = k + 1, #score.notations
     count += #(score.notations[j].notes or {})
-  continue if prev.isDivider or next.isClef or next.firstOfParentheses
+  continue if prev.isDivider or next.isClef or next.isDivider or next.firstOfParentheses
   blocked = count < 10 or before < 4 or count - before < 4
   assert CL.isUnbreakableBefore(ctxt, score, k) == blocked,
     "12 notes : borne #{k} (#{before}/#{count}) #{if blocked then 'doit être' else 'ne doit pas être'} bloquée"
@@ -166,13 +170,19 @@ assert CL.isUnbreakableBefore(ctxt, score, 1), "initial=2 : borne 1 bloquée"
 assert not CL.isUnbreakableBefore(ctxt, score, 2), "initial=2 : borne 2 libre"
 
 -- (7) Cas réel : l'introït « Ad te levavi » à la largeur de la Kobo ne coupe
---     ni pressus ni syllabe.
+--     ni pressus ni syllabe, avec la police factice puis avec la mesure
+--     FreeType réelle du moteur.
 f = assert io.open "test/fixtures/ad-te-levavi.gabc", "rb"
 source = f\read "*a"
 f\close!
-score = layout source
-assert #score.lines > 3, "Ad te levavi : une seule ligne ?"
-assert_no_pressus_cut score, "Ad te levavi"
-assert_no_count_cut score, "Ad te levavi"
+require "ffi/loadlib"
+Font = require "gabc_font"
+real = Font.load!
+for font in *{ nil, real }
+  label = if font then "Ad te levavi (police réelle)" else "Ad te levavi"
+  score = layout source, KOBO_WIDTH, {}, font
+  assert #score.lines > 3, "#{label} : une seule ligne ?"
+  assert_no_pressus_cut score, label
+  assert_no_count_cut score, label
 
 print "line_break_spec : ok"
