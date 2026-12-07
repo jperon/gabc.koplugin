@@ -1,13 +1,13 @@
--- Mesure du texte lyrique avec la police que MuPDF dessine réellement.
+-- Mesure et dessin du texte lyrique avec la police demandée.
 --
 -- MuPDF (source/svg/svg-run.c, svg_load_font) ne retient de `font-family` que
 -- les familles génériques : serif -> Times-Roman, sans-serif -> Helvetica,
 -- monospace -> Courier. Les noms explicites sont ignorés et il ne charge pas
--- de police système pour le SVG. Dans KOReader, Times-Roman est résolu par
--- fz_lookup_base14_font_from_file vers fonts/urw/NimbusRomNo9L-Reg.cff (et
--- -RegIta/-Med/-MedIta pour italique/gras), donc c'est CE fichier qu'il faut
--- mesurer : une autre police (Noto Serif par exemple) ferait chevaucher le
--- texte mesuré et le texte dessiné.
+-- de police système pour le SVG. Une police quelconque (celle de l'office, par
+-- exemple Noto Serif) ne peut donc pas être dessinée en laissant MuPDF lire
+-- `<text>` : on convertit le texte en `<path>` avec FreeType, et MuPDF ne voit
+-- plus que des tracés. La mesure, elle, se fait avec la même police, donc la
+-- justification d'exsurge et le dessin concordent.
 --
 -- L'API exposée à exsurge est le contrat `opts.font` du port :
 --   { unitsPerEm = <entier>, layout(text) -> { advanceWidth, bbox } }
@@ -18,7 +18,8 @@
 ffi = require "ffi"
 require "ffi/loadlib"
 
-Font = nil
+DefaultFont = nil
+Fonts = {}
 
 -- Fichiers URW utilisés par MuPDF pour la famille serif (base 14 Times).
 FILES = {
@@ -41,6 +42,16 @@ FAMILY = "serif"
 -- (un pas de portée), d'où la division par deux dans gabc_engine.render.
 BASE_STAFF_INTERVAL = 12
 BASE_TEXT_SIZE = 18
+
+-- Styles du contrat exsurge, dans l'ordre où on les essaie.
+STYLES = { "Regular", "Italic", "Bold", "BoldItalic" }
+
+warn = (msg) ->
+  ok, logger = pcall require, "logger"
+  if ok and logger and logger.warn
+    logger.warn msg
+  else
+    io.stderr\write tostring(msg) .. "\n"
 
 font_dir = ->
   -- Même résolution que MuPDF : FONTDIR, sinon ./fonts depuis la racine
@@ -87,17 +98,98 @@ codepoints = (text) ->
       i += 1
   out
 
-load_face = (path) ->
+-- Encode un point de code en UTF-8 (entités numériques des textes SVG).
+utf8_char = (cp) ->
+  if cp < 0x80
+    string.char cp
+  elseif cp < 0x800
+    string.char(0xC0 + math.floor(cp / 0x40), 0x80 + cp % 0x40)
+  elseif cp < 0x10000
+    string.char(0xE0 + math.floor(cp / 0x1000),
+      0x80 + math.floor(cp / 0x40) % 0x40, 0x80 + cp % 0x40)
+  else
+    string.char(0xF0 + math.floor(cp / 0x40000),
+      0x80 + math.floor(cp / 0x1000) % 0x40,
+      0x80 + math.floor(cp / 0x40) % 0x40, 0x80 + cp % 0x40)
+
+load_face = (path, index) ->
   FT = require "ffi/freetype"
   require "ffi/freetype_h"
   ffi.loadlib "freetype", "6"
-  size = FT.newFaceSize path, 16
+  size = FT.newFaceSize path, 16, index or 0
   face = size.face
   -- Un FT_Face n'est libéré qu'avec sa FT_Size : garder les deux ensemble.
   { :face, :size }
 
-new_measure_font = (path) ->
-  loaded = load_face path
+-- Nombre SVG compact : trois décimales suffisent (unités de police ~1000,
+-- taille ~20 px) et les zéros inutiles sont retirés.
+format_number = (value) ->
+  text = string.format "%.3f", value
+  if text\match "%."
+    text = (text\gsub "0+$", "")\gsub "%.$", ""
+  text = "0" if text == "" or text == "-0"
+  text
+
+-- Un contour d'outline en commandes SVG absolues. `transform(gx, gy)`
+-- convertit un point de la police (y vers le haut) en coordonnées SVG.
+-- Les étiquettes FreeType sont 0 = conique, 1 = sur la courbe, 2 = cubique.
+contour_path = (outline, first, last, transform) ->
+  points = outline.points
+  tags = outline.tags
+  n = last - first + 1
+  return "" if n <= 0
+  index = (k) -> first + ((k - 1) % n)
+  px = (k) -> tonumber points[index(k) - 1].x
+  py = (k) -> tonumber points[index(k) - 1].y
+  tag = (k) -> tonumber(tags[index(k) - 1]) % 4
+  out = {}
+  start = nil
+  for k = 1, n
+    if tag(k) == 1
+      start = k
+      break
+  unless start
+    -- Contour sans point sur la courbe (rare) : partir du milieu du dernier
+    -- et du premier point, puis fermer par les milieux successifs.
+    out[#out + 1] = "M" .. transform((px(n) + px(1)) / 2, (py(n) + py(1)) / 2)
+    for k = 1, n
+      nxt = k % n + 1
+      out[#out + 1] = "Q" .. transform(px(k), py(k)) ..
+        transform((px(k) + px(nxt)) / 2, (py(k) + py(nxt)) / 2)
+    out[#out + 1] = "Z"
+    return table.concat out, " "
+  seq = {}
+  for k = start, start + n - 1
+    seq[#seq + 1] = k
+  at = (i) -> seq[((i - 1) % #seq) + 1]
+  out[#out + 1] = "M" .. transform(px(at 1), py(at 1))
+  i = 2
+  while i <= #seq
+    kind = tag at i
+    if kind == 1
+      out[#out + 1] = "L" .. transform(px(at i), py(at i))
+      i += 1
+    elseif kind == 0
+      nxt = at i + 1
+      if tag(nxt) == 1
+        out[#out + 1] = "Q" .. transform(px(at i), py(at i)) ..
+          transform(px(nxt), py(nxt))
+        i += 2
+      else
+        out[#out + 1] = "Q" .. transform(px(at i), py(at i)) ..
+          transform((px(at i) + px(nxt)) / 2, (py(at i) + py(nxt)) / 2)
+        i += 1
+    else
+      c2 = at i + 1
+      e = at i + 2
+      out[#out + 1] = "C" .. transform(px(at i), py(at i)) ..
+        transform(px(c2), py(c2)) .. transform(px(e), py(e))
+      i += 3
+  out[#out + 1] = "Z"
+  table.concat out, " "
+
+new_measure_font = (path, index) ->
+  loaded = load_face path, index
   face = loaded.face
   ft = ffi.loadlib "freetype", "6"
   flags = ft.FT_LOAD_NO_SCALE + ft.FT_LOAD_NO_HINTING
@@ -109,8 +201,8 @@ new_measure_font = (path) ->
     max_y = -math.huge
     min_y = math.huge
     for cp in *codepoints text
-      index = ft.FT_Get_Char_Index face, cp
-      ft.FT_Load_Glyph face, index, flags
+      glyph_index = ft.FT_Get_Char_Index face, cp
+      ft.FT_Load_Glyph face, glyph_index, flags
       metrics = face.glyph.metrics
       advance = tonumber metrics.horiAdvance
       width = tonumber metrics.width
@@ -128,19 +220,61 @@ new_measure_font = (path) ->
       advanceWidth: pen
       bbox: { minX: min_x, maxY: max_y, height: max_y - min_y }
     }
+  -- Texte en tracés SVG, à l'échelle `scale` (taille / unitsPerEm), posé à
+  -- (x, y) : y est la ligne de base, dans le repère SVG (vers le bas).
+  -- `shear` incline la romaine quand l'italique réel manque (synthèse).
+  -- `fallback` fournit les glyphes absents de cette police.
+  outline = (text, scale, x, y, shear, fallback) ->
+    shear = shear or 0
+    pen = 0
+    parts = {}
+    transform = (gx, gy) ->
+      sx = x + (pen + gx) * scale - shear * gy * scale
+      sy = y - gy * scale
+      " " .. format_number(sx) .. " " .. format_number(sy)
+    for cp in *codepoints text
+      target = face
+      glyph_index = ft.FT_Get_Char_Index face, cp
+      factor = 1
+      if glyph_index == 0 and fallback
+        target = fallback.face
+        glyph_index = ft.FT_Get_Char_Index target, cp
+        factor = units_per_em / fallback.unitsPerEm
+      ft.FT_Load_Glyph target, glyph_index, flags
+      metrics = target.glyph.metrics
+      advance = tonumber metrics.horiAdvance
+      glyph_outline = target.glyph.outline
+      if tonumber(glyph_outline.n_contours) > 0 and tonumber(glyph_outline.n_points) > 0
+        saved_points = glyph_outline.points
+        -- Normalise un éventuel glyphe de repli dans les unités de la police
+        -- principale : le facteur ne change pas la forme du contour.
+        if factor != 1
+          points = ffi.new "FT_Vector[?]", glyph_outline.n_points
+          for i = 0, glyph_outline.n_points - 1
+            points[i].x = saved_points[i].x * factor
+            points[i].y = saved_points[i].y * factor
+          glyph_outline.points = points
+        first = 1
+        for c = 0, tonumber(glyph_outline.n_contours) - 1
+          last = tonumber(glyph_outline.contours[c]) + 1
+          parts[#parts + 1] = contour_path glyph_outline, first, last, transform
+          first = last + 1
+        glyph_outline.points = saved_points if factor != 1
+      pen += advance * factor
+    table.concat(parts, " "), pen * scale
   {
     unitsPerEm: units_per_em
     :layout
+    :outline
     path: path
+    index: index or 0
     :face
     size: loaded.size
   }
 
--- Charge (une fois) les quatre visages et le dictionnaire attendu par
--- ChantContext:setFont : les clés sont celles de getFontFilenameForProperties
--- quand la famille passée à setFont ne contient pas « {} ».
-load = ->
-  return Font if Font
+-- Charge la police par défaut (celle que MuPDF dessine : Times/Nimbus).
+default_font = ->
+  return DefaultFont if DefaultFont
   start = os.clock!
   dir = font_dir!
   error "police MuPDF introuvable (fonts/urw/NimbusRomNo9L-Reg.cff)" unless dir
@@ -151,8 +285,8 @@ load = ->
     unless f
       error "police MuPDF introuvable : " .. path
     f\close!
-    dictionary[style] = new_measure_font path
-  Font = {
+    dictionary[style] = new_measure_font path, 0
+  DefaultFont = {
     :dictionary
     family: FAMILY
     :dir
@@ -160,12 +294,272 @@ load = ->
     text_size: BASE_TEXT_SIZE
     load_time: os.clock! - start
   }
-  Font
+  DefaultFont
+
+----------------------------------------------------------------------------
+-- Texte SVG -> tracés
+----------------------------------------------------------------------------
+
+-- Attribut d'une balise (les noms SVG contiennent des tirets).
+attribute = (attrs, name) ->
+  pattern = (name\gsub "([^%w])", "%%%1") .. '="([^"]*)"'
+  attrs\match pattern
+
+-- Déclarations d'un attribut style="clé: valeur; …".
+style_properties = (style) ->
+  properties = {}
+  return properties unless style
+  for declaration in style\gmatch "[^;]+"
+    key, value = declaration\match "^%s*([%w%-]+)%s*:%s*(.-)%s*$"
+    properties[key] = value if key
+  properties
+
+-- Taille de police d'un fragment : attribut, puis style, puis héritage.
+font_size = (attrs, properties, inherited) ->
+  value = attribute attrs, "font-size"
+  value = properties["font-size"] unless value
+  return inherited unless value
+  number = tonumber value
+  return inherited unless number
+  if value\match "%%%s*$"
+    inherited * number / 100
+  elseif value\match "em%s*$"
+    inherited * number
+  else
+    number
+
+-- Décode les entités XML du contenu des <tspan> (exsurge n'échappe que
+-- & < >, mais un SVG écrit à la main peut contenir les autres).
+unescape_xml = (text) ->
+  text = text\gsub "&#(%d+);", (n) -> utf8_char tonumber n
+  text = text\gsub "&#x(%x+);", (n) -> utf8_char tonumber n, 16
+  named = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }
+  text\gsub "&(%a+);", (name) -> named[name] or "&" .. name .. ";"
+
+-- Espaces normalisés comme le fait un moteur SVG : fins de ligne et tabulations
+-- deviennent une espace, les suites d'espaces n'en font qu'une.
+normalize_space = (text) ->
+  text\gsub "%s+", " "
+
+-- Un fragment de texte avec son style résolu.
+span_info = (text, attrs, inherited_size) ->
+  properties = style_properties attribute attrs, "style"
+  size = font_size attrs, properties, inherited_size
+  italic = properties["font-style"] == "italic"
+  bold = properties["font-weight"] == "bold"
+  variant = if bold and italic
+    "BoldItalic"
+  elseif bold
+    "Bold"
+  elseif italic
+    "Italic"
+  else
+    "Regular"
+  x = tonumber attribute attrs, "x"
+  y = tonumber attribute attrs, "y"
+  dy = nil
+  raw_dy = attribute attrs, "dy"
+  if raw_dy
+    number = tonumber raw_dy
+    if number
+      dy = if raw_dy\match "em%s*$" then number * size else number
+  {
+    text: normalize_space unescape_xml text
+    :properties
+    :size
+    :italic
+    :bold
+    :variant
+    :x
+    :y
+    :dy
+    style: attribute attrs, "style"
+  }
+
+-- Remplace chaque <text> du SVG par ses tracés, dans le même parent (les
+-- transformations de groupe s'appliquent donc encore).
+outline_svg = (svg, font) ->
+  fallback = nil
+  get_fallback = ->
+    return fallback if fallback ~= nil
+    fallback = false
+    ok, loaded = pcall default_font
+    fallback = loaded.dictionary.Regular if ok and loaded
+    fallback
+  replace_text = (attrs, content) ->
+    x = tonumber(attribute attrs, "x") or 0
+    y = tonumber(attribute attrs, "y") or 0
+    anchor = attribute(attrs, "text-anchor") or "start"
+    properties = style_properties attribute attrs, "style"
+    size = font_size attrs, properties, 16
+    spans = {}
+    pos = 1
+    while pos <= #content
+      first, last, span_attrs, span_text = content\find "<tspan([^>]*)>(.-)</tspan>", pos
+      if first
+        before = content\sub pos, first - 1
+        spans[#spans + 1] = span_info before, "", size if before != ""
+        spans[#spans + 1] = span_info span_text, span_attrs, size
+        pos = last + 1
+      else
+        rest = content\sub pos
+        spans[#spans + 1] = span_info rest, "", size if rest != ""
+        break
+    -- Découpe en « morceaux » SVG : un attribut x ou y absolu en commence un
+    -- nouveau ; dy ne fait que décaler la ligne de base. L'ancrage
+    -- (start/middle/end) s'applique à chaque morceau, comme dans un moteur SVG.
+    chunks = {}
+    current = nil
+    pen = x
+    baseline = y
+    for span in *spans
+      if span.x != nil or span.y != nil
+        current = nil
+      unless current
+        pen = span.x if span.x != nil
+        baseline = span.y if span.y != nil
+        current = { anchor: anchor, pen: pen, baseline: baseline, width: 0, spans: {} }
+        chunks[#chunks + 1] = current
+      if span.dy
+        baseline += span.dy
+      span.pen = pen
+      span.baseline = baseline
+      measure = font.dictionary[span.variant] or font.dictionary.Regular
+      width = measure.layout(span.text).advanceWidth * span.size / measure.unitsPerEm
+      pen += width
+      current.width += width
+      current.spans[#current.spans + 1] = span
+    out = {}
+    for chunk in *chunks
+      offset = 0
+      if chunk.anchor == "middle"
+        offset = -chunk.width / 2
+      elseif chunk.anchor == "end"
+        offset = -chunk.width
+      for span in *chunk.spans
+        measure = font.dictionary[span.variant] or font.dictionary.Regular
+        shear = 0
+        if span.italic and not (font.faces and font.faces["Italic"])
+          shear = 0.21
+        d, width = measure.outline span.text, span.size / measure.unitsPerEm,
+          span.pen + offset, span.baseline, shear, get_fallback!
+        if d != ""
+          style = span.style
+          if style and style != ""
+            out[#out + 1] = '<g style="' .. style .. '"><path d="' .. d .. '"/></g>'
+          else
+            out[#out + 1] = '<path d="' .. d .. '"/>'
+    if #out == 0
+      ""
+    else
+      style = attribute attrs, "style"
+      if style and style != ""
+        '<g style="' .. style .. '">' .. table.concat(out) .. "</g>"
+      else
+        table.concat out
+  svg\gsub "<text([^>]*)>(.-)</text>", replace_text
+
+-- Visage par style, à partir d'une famille : FontList connaît tous les
+-- fichiers enregistrés (resources/fonts, polices utilisateur, y compris le
+-- dossier de polices système sur Android).
+resolve_family = (family) ->
+  faces = {}
+  ok, FontList = pcall require, "fontlist"
+  return faces unless ok and FontList
+  pcall -> FontList\getFontList!
+  for path, list in pairs(FontList.fontinfo or {})
+    for face in *list
+      continue unless face.name == family
+      style = if face.bold and face.italic
+        "BoldItalic"
+      elseif face.bold
+        "Bold"
+      elseif face.italic
+        "Italic"
+      else
+        "Regular"
+      unless faces[style]
+        faces[style] = { path: path, index: face.index or 0 }
+  faces
+
+-- Identité stable d'une demande de police : famille et fichier(s) de chaque
+-- style. Elle entre dans les clés de cache (gabc_api et office de breviarium).
+font_key = (family, faces) ->
+  parts = { tostring family or "" }
+  for style in *STYLES
+    face = faces and faces[style]
+    if face
+      parts[#parts + 1] = "#{style}=#{face.path}##{face.index or 0}"
+    else
+      parts[#parts + 1] = "#{style}=-"
+  table.concat parts, "|"
+
+-- Charge la police demandée : une chaîne (famille), ou une table
+-- { family, path, index, faces = { Regular = { path, index }, … }, key }.
+-- Toute police introuvable retombe sur la police MuPDF actuelle, avec un
+-- avertissement : le rendu n'échoue jamais pour cela.
+load = (text_font) ->
+  unless text_font
+    return default_font!
+  start = os.clock!
+  request = text_font
+  request = { family: text_font } if type(text_font) == "string"
+  faces = {}
+  if type(request.faces) == "table"
+    for style, face in pairs request.faces
+      faces[style] = face
+  if not faces.Regular and request.path
+    faces.Regular = { path: request.path, index: request.index or 0 }
+  family = request.family or "GabcText"
+  if not faces.Regular
+    faces = resolve_family family
+  key = request.key or font_key family, faces
+  return Fonts[key] if Fonts[key]
+  unless faces.Regular
+    warn "gabc: police introuvable (#{family}) : texte gravé avec la police par défaut"
+    return default_font!
+  dictionary = {}
+  for style in *STYLES
+    face = faces[style]
+    continue unless face and face.path
+    ok, measure = pcall new_measure_font, face.path, face.index or 0
+    if ok and measure
+      dictionary[style] = measure
+    else
+      warn "gabc: police #{style} illisible (#{tostring face.path}) : #{tostring measure}"
+  unless dictionary.Regular
+    warn "gabc: police introuvable (#{family}) : texte gravé avec la police par défaut"
+    return default_font!
+  for style in *STYLES
+    dictionary[style] = dictionary.Regular unless dictionary[style]
+  -- La famille porte « {} » pour qu'exsurge choisisse la variante de style
+  -- dans le dictionnaire (getFontFilenameForProperties remplace « {} » par
+  -- Regular/Italic/Bold/BoldItalic) : la mesure suit ainsi le dessin.
+  exsurge_family = family .. "{}"
+  resolved = {
+    :dictionary
+    :faces
+    family: exsurge_family
+    dir: ((faces.Regular.path\match "^(.*)/[^/]+$") or ".")
+    staff_interval: BASE_STAFF_INTERVAL
+    text_size: BASE_TEXT_SIZE
+    :key
+  }
+  for style in *STYLES
+    dictionary[exsurge_family\gsub("{}", style)] = dictionary[style]
+  resolved.outline = (svg) -> outline_svg svg, resolved
+  resolved.load_time = os.clock! - start
+  Fonts[key] = resolved
+  resolved
 
 M = {
   :FAMILY, :FILES, :BASE_STAFF_INTERVAL, :BASE_TEXT_SIZE
+  :STYLES
   :codepoints
   :load
+  :font_key
+  :outline_svg
+  :unescape_xml
   font_dir: -> font_dir!
 }
 

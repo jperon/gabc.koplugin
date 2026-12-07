@@ -33,8 +33,8 @@ M = {
       (DataStorage\getDataDir!) .. "/cache/gabc"
     nil
 
-  load_font: ->
-    (require "gabc_font").load!
+  load_font: (text_font) ->
+    (require "gabc_font").load text_font
 
   font_sizes: ->
     font = require "gabc_font"
