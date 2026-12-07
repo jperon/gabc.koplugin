@@ -125,3 +125,56 @@ Restent 91 : 28 modes hors 1–8 (mode vide, `E`, `e`, `p`), 57 dont l'EUOUAE a
 le contour d'une formule d'un autre ton (mode de l'antienne douteux ou formule
 courte ambiguë), 5 sans formule connue (8194, 16888, 17089, 20706, 20946) et
 1 GABC sans chiffre de clef (20825).
+
+## Terminaison gravée = terminaison de l'EUOUAE
+
+**Règle** : l'EUOUAE imprimée à la fin de l'antienne *est* la terminaison du
+psaume ; le verset doit la chanter avec les mêmes notes, à la même hauteur,
+donc dans la clef du ton (LU pp. 112–117, « The Eight Tones of the Psalms » :
+chaque ton imprime ses différentiæ, et l'antienne les reprend en EUOUAE,
+E-u-o-u-a-e = voyelles de « sæculórum amen »).
+
+`gabc_tones.euouae_termination(gabc, mode)` construit cette terminaison :
+l'EUOUAE est transposée dans la clef du ton (`height_of`/`letter_of`), puis
+appariée aux jetons de la formule imprimée de la différence. Chaque jeton
+garde son accent et son `r`, reçoit les notes de l'EUOUAE qui lui reviennent
+(réductions appariées) ; un jeton sans note restante est retiré, sauf
+l'accent. `psalm_verse` l'emploie quand on lui passe `opts.euouae` (le GABC de
+l'antienne) :
+
+```lua
+local tone = psalmodia.tone(tones, hit.gabc, hit.mode)
+tones.psalm_verse(text, tone.name, { intone = true, difference = tone.difference,
+                                    euouae = hit.gabc })
+```
+
+**Cas réel du 07-12-2026** (Immaculée Conception, 1res Vêpres) : antienne
+« Tota pulchra es María », GregoBase **2922** (mode 1, clef c4, LU 1961
+p. 1320 ; même EUOUAE à l'id **9075**), puis Ps 109 v. 1 « Dixit Dóminus
+Dómino meo * Sede a dextris meis ».
+
+| syllabe EUOUAE | E | u | o | u | a | e |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| notes | h | h | g | f | g | ghg |
+
+`difference_of` choisit `g` (contour de `hr g f 'gh gr g.`). Avant correctif,
+le verset 1g donnait `... dex(g) tris(f) me(gh) is(g)` : le jeton ouvert `gr`
+après l'accent était perdu faute de syllabe, soit **g f g h g**. Après,
+`dex(g) tris(f) me(ggh) is(g)` : **g f g g h g**, la fin exacte de l'EUOUAE
+(`h h` initiaux = récitation du ténor).
+
+**Mesure** sur `gregobase-office.sqlite` (3 087 chants dont l'EUOUAE est
+appariée à un ton 1–8, verset fixe Ps 109 v. 1, EUOUAE transposée dans la clef
+du ton, comparaison exacte de la fin de la seconde moitié) :
+
+| mode | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | total |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| avant | 639 | 66 | 0 | 119 | 0 | 122 | 444 | 909 | **2 299** |
+| après | 728 | 191 | 0 | 120 | 0 | 122 | 444 | 909 | **2 514** |
+
+452 cas n'ont pas d'alignement exact (l'EUOUAE et la formule diffèrent d'une
+transposition non octaviée, modes 3 et 5 notamment) : `euouae_termination`
+renvoie nil et `psalm_verse` garde la formule de la table, sans invention.
+Les modes 3 et 5 restent donc à 0 dans cette mesure : leur EUOUAE est notée
+dans une autre clef que le ton, et l'écart de hauteur n'est pas une octave.
+
