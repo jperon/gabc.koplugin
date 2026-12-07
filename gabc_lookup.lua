@@ -61,6 +61,12 @@ local INDICATION = [[SELECT chant_id, source_book, source_page, note
 FROM invitatorium_indications
 WHERE code = ?
 ]]
+local INCIPIT = [[SELECT s.chant_id, s.idx, s.kind, s.key, st.text, s.gabc
+FROM segments s
+LEFT JOIN segment_texts st ON st.key = s.key
+WHERE s.chant_id = ? AND s.kind = ?
+ORDER BY s.idx
+]]
 local rows_of
 rows_of = function(stmt, bind)
   stmt:reset()
@@ -379,6 +385,7 @@ M.open = function(db_path)
   local tone_segments_stmt = optional(TONE_SEGMENTS)
   local reprise_stmt = optional(REPRISE)
   local indication_stmt = optional(INDICATION)
+  local incipit_stmt = optional(INCIPIT)
   local handle = {
     lookup = function(self, text, genre, prefs, context)
       local key = text_key(normalize_text(text))
@@ -664,6 +671,30 @@ M.open = function(db_path)
     invitatorium_indication = function(self, code)
       return self:lookup_invitatorium_indication(code)
     end,
+    lookup_incipit = function(self, chant_id, kind)
+      if not (incipit_stmt and chant_id and kind) then
+        return nil
+      end
+      local name = tostring(kind)
+      if not (name:match("^incipit_")) then
+        name = "incipit_" .. name
+      end
+      local row = (rows_of(incipit_stmt, {
+        tonumber(chant_id),
+        name
+      }))[1]
+      if not (row) then
+        return nil
+      end
+      return {
+        chant_id = tonumber(row[1]),
+        idx = tonumber(row[2]),
+        kind = row[3],
+        key = row[4],
+        text = row[5],
+        gabc = row[6]
+      }
+    end,
     versions = function(self)
       local out = { }
       local _list_0 = rows_of(versions_stmt)
@@ -714,6 +745,9 @@ M.open = function(db_path)
       end
       if indication_stmt then
         indication_stmt:close()
+      end
+      if incipit_stmt then
+        incipit_stmt:close()
       end
       db:close()
       return true

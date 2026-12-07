@@ -64,10 +64,10 @@ local path, err = api.render_png(gabc_source, { width_px = 600 })
 | module | API | rôle |
 | --- | --- | --- |
 | `gabc_norm` | `normalize_text(text)`, `text_key(normalized)`, `key_for(text)` | normalisation DO et clé sha1/16 hex |
-| `gabc_lookup` | `open(db_path)`, `handle\lookup(text, genre, prefs, context)`, `handle\lookup_responsory(text, prefs, context)`, `handle\list_invitatorium_tones(mode, opts)`, `handle\lookup_invitatorium(chant_id_or_criteria)`, `handle\lookup_invitatorium_reprise(text, opts)`, `handle\lookup_invitatorium_indication(code)` (alias `handle\invitatorium_indication`), `handle\versions!`, `handle\meta!`, `handle\close!` | recherche par texte, répons en parties, tons d'invitatoire |
+| `gabc_lookup` | `open(db_path)`, `handle\lookup(text, genre, prefs, context)`, `handle\lookup_responsory(text, prefs, context)`, `handle\list_invitatorium_tones(mode, opts)`, `handle\lookup_invitatorium(chant_id_or_criteria)`, `handle\lookup_invitatorium_reprise(text, opts)`, `handle\lookup_invitatorium_indication(code)` (alias `handle\invitatorium_indication`), `handle\lookup_incipit(chant_id, kind)`, `handle\versions!`, `handle\meta!`, `handle\close!` | recherche par texte, répons en parties, tons d'invitatoire, variantes d'Incipit |
 | `gabc_api` | `render_png(gabc, opts)`, `path_for(gabc, opts)`, `available()` | gravure PNG et cache disque |
 | `gabc_latin` | `hyphenate`, `syllables`, `consonantal_j`, `add_implicit_accents`, `mark`, `segments` | syllabification latine et accents |
-| `gabc_tones` | `psalm_verse(texte, ton, opts)`, `pointed_text(texte, ton)`, `parse_verse`, `resolve`, `fixed`, `indication_of(gabc)`, `TONES` | psalmodie générique, texte + ton → GABC |
+| `gabc_tones` | `psalm_verse(texte, ton, opts)`, `pointed_text(texte, ton)`, `parse_verse`, `resolve`, `fixed(key, opts)`, `incipit_ending(text)`, `incipit_variant(gabc, ending)`, `indication_of(gabc)`, `TONES` | psalmodie générique, texte + ton → GABC |
 
 `render_png` renvoie un **chemin de fichier**, jamais un widget : utilisable
 dans `Trapper:dismissableRunInSubprocess(...)`. Le sous-processus doit recevoir

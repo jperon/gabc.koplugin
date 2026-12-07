@@ -322,3 +322,53 @@ factice comme avec la police FreeType réelle). `test/tones_spec.lua` passe à
 les neuf versets de la table, cas 8G « Dixit Dóminus… », présence de
 `font-weight: bold` et `font-style: italic` dans le SVG, alignement inchangé.
 PNG de contrôle : `tmp/intgras-avant.png`, `tmp/intgras-apres.png` (700×77).
+
+### Incipit « Deus in adjutorium » : variante du jour (2026-12-07)
+
+Défaut signalé à Matines : l'Incipit rendait **les deux fins** (Alleluia et
+Laus tibi) avec la rubrique de temps. Le chant est porté par
+`gabc_tones.FIXED.deus_festal` (#7417, LU p. 250) ou `deus_simple` (#8235,
+LU p. 263) ; breviarium choisit la clé dans `psalmodia.fixedKey` (rang,
+temps) puis grave `psalmodia.fixed → tones.fixed`.
+
+Texte DO disponible : la ligne `V. Deus in adjutorium…` est suivie, dans le
+même bloc, de `R. Dómine…`, `v. Glória Patri…`, `Sicut erat…` et de
+`v. Allelúja.` (Avent, temps ordinaire) ou `v. Laus tibi, Dómine, Rex
+ætérnæ glóriæ.` (Septuagésime–Carême). L'unité `fixed` ne porte que la
+première ligne ; la fin est sur la ligne déjà retirée comme `extra`
+(`psalmodia.moon`, boucle sur `i+2..i+4`).
+
+API ajoutée (aucune API existante changée) :
+
+- `gabc_lookup.handle\lookup_incipit(chant_id, kind)` : segment du même
+  chant (`kind` = `alleluia`/`laus`, ou `incipit_alleluia`/`incipit_laus`),
+  `nil` sur une base v1 sans ces tables ;
+- `gabc_tones.incipit_ending(text)` : « alleluia » ou « laus » lu dans le
+  texte DO (nil sinon) ;
+- `gabc_tones.incipit_variant(gabc, ending)` : retire la rubrique et l'autre
+  fin ; nil si le GABC ne porte pas les deux fins ;
+- `gabc_tones.fixed(key, opts)` : `opts.ending` applique la variante
+  (nil si elle n'est pas découpable, pour laisser la pièce en texte).
+
+Mesures (`test/incipit_spec.lua`, fixture `test/fixtures/incipit_mini.sql`
+copiée de l'export `office-deusin.sqlite`, do_commit `d1daf59`) : les deux
+variantes existent pour #7417 et #8235 (segments 640/687 et 579/630
+octets) ; Avent = Alleluia seul, Carême = Laus seul, jamais de rubrique ;
+base v1 = repli local découpé. PNG 772 px : `tmp/incipitlec-avent.png`
+(772×163, 20 537 pixels sombres), `tmp/incipitlec-careme.png` (772×248,
+25 256 pixels sombres), trois systèmes chacun.
+
+Modification exacte à faire dans breviarium (non faite ici) :
+
+1. `lib/breviarium/render/psalmodia.moon`, `units` : dans la boucle
+   `for j = i + 2, …` qui retire les lignes de l'Incipit, poser
+   `incipit_ending = "alleluia"` si `nxt\match "^[vr]%. Allelúja"`, `"laus"`
+   si `nxt\match "^[vr]%. Laus tibi"`, et ajouter `:incipit_ending` à la
+   table de l'unité `fixed`.
+2. `cantus_support.moon`, `makePsalmChant`, branche `fixed` : après
+   `gabc = psalmodia.fixed u.key, tones`,
+   `if gabc and u.incipit_ending and type(db.lookup_incipit) == "function"`
+   → `entry = tones.FIXED[u.key]`,
+   `seg = entry and db\lookup_incipit entry.id, u.incipit_ending`,
+   `gabc = (seg and seg.gabc) or tones.fixed u.key, { ending: u.incipit_ending }`.
+   Un `tones.fixed` nil laisse la pièce en texte, comme aujourd'hui.

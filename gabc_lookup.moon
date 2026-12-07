@@ -91,6 +91,16 @@ SELECT chant_id, source_book, source_page, note
 FROM invitatorium_indications
 WHERE code = ?
 ]]
+-- Extension additive de l'Incipit « Deus in adjutorium » : un même chant
+-- porte deux variantes découpées (incipit_alleluia, incipit_laus), sans
+-- rubrique ni fin en double. Tables optionnelles (absentes d'un export v1).
+INCIPIT = [[
+SELECT s.chant_id, s.idx, s.kind, s.key, st.text, s.gabc
+FROM segments s
+LEFT JOIN segment_texts st ON st.key = s.key
+WHERE s.chant_id = ? AND s.kind = ?
+ORDER BY s.idx
+]]
 
 rows_of = (stmt, bind) ->
   stmt\reset!
@@ -292,6 +302,7 @@ M.open = (db_path) ->
   tone_segments_stmt = optional TONE_SEGMENTS
   reprise_stmt = optional REPRISE
   indication_stmt = optional INDICATION
+  incipit_stmt = optional INCIPIT
 
   handle = {
     lookup: (text, genre, prefs, context) =>
@@ -477,6 +488,25 @@ M.open = (db_path) ->
     invitatorium_indication: (code) =>
       self\lookup_invitatorium_indication code
 
+    -- Variante découpée de l'Incipit d'un chant : `kind` vaut « alleluia »
+    -- ou « laus » (ou le nom complet « incipit_alleluia » / « incipit_laus »).
+    -- nil sur une base sans ces segments : l'appelant garde alors sa formule
+    -- fixe, découpée localement par gabc_tones.incipit_variant.
+    lookup_incipit: (chant_id, kind) =>
+      return nil unless incipit_stmt and chant_id and kind
+      name = tostring kind
+      name = "incipit_" .. name unless name\match "^incipit_"
+      row = (rows_of incipit_stmt, {tonumber(chant_id), name})[1]
+      return nil unless row
+      {
+        chant_id: tonumber row[1]
+        idx: tonumber row[2]
+        kind: row[3]
+        key: row[4]
+        text: row[5]
+        gabc: row[6]
+      }
+
     versions: =>
       out = {}
       for row in *rows_of versions_stmt
@@ -504,6 +534,7 @@ M.open = (db_path) ->
       tone_segments_stmt\close! if tone_segments_stmt
       reprise_stmt\close! if reprise_stmt
       indication_stmt\close! if indication_stmt
+      incipit_stmt\close! if incipit_stmt
       db\close!
       true
   }
