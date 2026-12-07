@@ -193,8 +193,34 @@ for _index_0 = 1, #_list_1 do
 end
 local score, ctxt = one_syllable("hgg'f", KOBO_WIDTH, noCounts)
 assert(CL.isUnbreakableBefore(ctxt, score, 1), "hgg'f : unisson coupé malgré l'ictus")
-score, ctxt = one_syllable("ssss", KOBO_WIDTH, noCounts)
-assert(not CL.isUnbreakableBefore(ctxt, score, 1), "strophæ : coupure interdite à tort")
+score, ctxt = one_syllable("gssss", KOBO_WIDTH, noCounts)
+assert(CL.isUnbreakableBefore(ctxt, score, 1), "strophæ sans espace : coupure permise à tort")
+score, ctxt = one_syllable("gs/gs/gs/gs", KOBO_WIDTH, noCounts)
+assert(not CL.isUnbreakableBefore(ctxt, score, 1), "strophæ avec / : coupure interdite à tort")
+score, ctxt = one_syllable("gs!/gs", KOBO_WIDTH, noCounts)
+assert(CL.isUnbreakableBefore(ctxt, score, 1), "strophæ avec !/ : coupure permise à tort")
+score, ctxt = one_syllable("g/g", KOBO_WIDTH, noCounts)
+assert(not CL.isUnbreakableBefore(ctxt, score, 1), "g/g : coupure interdite à tort")
+score, ctxt = one_syllable("g!/g", KOBO_WIDTH, noCounts)
+assert(CL.isUnbreakableBefore(ctxt, score, 1), "g!/g : coupure permise à tort")
+local _list_2 = {
+  "g//g",
+  "g/[2]g"
+}
+for _index_0 = 1, #_list_2 do
+  local notes = _list_2[_index_0]
+  score, ctxt = one_syllable(notes, KOBO_WIDTH, noCounts)
+  assert(not CL.isUnbreakableBefore(ctxt, score, 1), tostring(notes) .. " : coupure interdite à tort")
+end
+local _list_3 = {
+  "g/[0]g",
+  "g/!g"
+}
+for _index_0 = 1, #_list_3 do
+  local notes = _list_3[_index_0]
+  score, ctxt = one_syllable(notes, KOBO_WIDTH, noCounts)
+  assert(CL.isUnbreakableBefore(ctxt, score, 1), tostring(notes) .. " : coupure permise à tort")
+end
 local opts = {
   unisonBreakBehavior = "breakable"
 }
@@ -257,12 +283,12 @@ f:close()
 require("ffi/loadlib")
 local Font = require("gabc_font")
 local real = Font.load()
-local _list_2 = {
+local _list_4 = {
   nil,
   real
 }
-for _index_0 = 1, #_list_2 do
-  local font = _list_2[_index_0]
+for _index_0 = 1, #_list_4 do
+  local font = _list_4[_index_0]
   local label
   if font then
     label = "Ad te levavi (police réelle)"

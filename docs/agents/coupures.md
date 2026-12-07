@@ -21,13 +21,19 @@ coupure de ligne entre elles fait perdre le pressus au chanteur. Exemples de
 l'issue : `ghhg`, `jvIHhg`, `ghh` ; `ghggf` garde le `gg`.
 
 Exception citée dans l'issue : la distropha et la tristropha (notes en strophæ,
-`s` en GABC) ne forment pas de pressus et peuvent être coupées (`ggggh`,
-`fggg`). L'ictus, lui, ne change pas la hauteur : `hgg'f` reste insécable.
+`s` en GABC, p. ex. `gssss`) ne forment pas de pressus et pourraient être
+coupées (`ggggh`, `fggg`). L'ictus, lui, ne change pas la hauteur : `hgg'f`
+reste insécable.
 
-Le GABC explicite prime : `/`, `//`, un blanc ou `/[n]` (`n > 0`) autorisent la
-coupure ; `!`, `/!` et `/0` collent. `unisonBreakBehavior = "breakable"` rétablit
-l'ancien comportement (coupure permise) ; c'est le défaut de gregorio, alors
-que ce port décide l'inverse par défaut (`"unbreakable"`).
+Précision du projet (elle prime sur cette exception) : les strophæ ne sont
+pas une exception en soi. Un espace neumatique explicite (`/`, `//`, un blanc,
+`/[n]` avec `n > 0`) reste un point de coupure permis, sauf s'il est précédé de
+`!` (`!/`, `!//`, `! `) : en GABC, `!` devant un espace rend cet espace
+insécable. Sans espace explicite, deux notes à la même hauteur restent
+insécables, strophæ comprises. `/!`, `/0` et `/[n <= 0]` collent aussi.
+`unisonBreakBehavior = "breakable"` rétablit l'ancien comportement (coupure
+permise) ; c'est le défaut de gregorio, alors que ce port décide l'inverse par
+défaut (`"unbreakable"`).
 
 ## Nombre de notes d'une syllabe (\gresetunbreakablesyllablenotes)
 

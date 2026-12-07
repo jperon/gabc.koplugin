@@ -120,9 +120,25 @@ for notes in *{ "ghhg", "jvIHhg", "ghh" }
 score, ctxt = one_syllable "hgg'f", KOBO_WIDTH, noCounts
 assert CL.isUnbreakableBefore(ctxt, score, 1), "hgg'f : unisson coupé malgré l'ictus"
 
--- (4) Strophæ : la distropha/tristropha peut se couper.
-score, ctxt = one_syllable "ssss", KOBO_WIDTH, noCounts
-assert not CL.isUnbreakableBefore(ctxt, score, 1), "strophæ : coupure interdite à tort"
+-- (4) Strophæ : sans espace explicite, le groupe à même hauteur reste
+--     insécable ; « / » le rend sécable, « !/ » non.
+score, ctxt = one_syllable "gssss", KOBO_WIDTH, noCounts
+assert CL.isUnbreakableBefore(ctxt, score, 1), "strophæ sans espace : coupure permise à tort"
+score, ctxt = one_syllable "gs/gs/gs/gs", KOBO_WIDTH, noCounts
+assert not CL.isUnbreakableBefore(ctxt, score, 1), "strophæ avec / : coupure interdite à tort"
+score, ctxt = one_syllable "gs!/gs", KOBO_WIDTH, noCounts
+assert CL.isUnbreakableBefore(ctxt, score, 1), "strophæ avec !/ : coupure permise à tort"
+-- Même règle pour deux notes ordinaires à l'unisson.
+score, ctxt = one_syllable "g/g", KOBO_WIDTH, noCounts
+assert not CL.isUnbreakableBefore(ctxt, score, 1), "g/g : coupure interdite à tort"
+score, ctxt = one_syllable "g!/g", KOBO_WIDTH, noCounts
+assert CL.isUnbreakableBefore(ctxt, score, 1), "g!/g : coupure permise à tort"
+for notes in *{ "g//g", "g/[2]g" }
+  score, ctxt = one_syllable notes, KOBO_WIDTH, noCounts
+  assert not CL.isUnbreakableBefore(ctxt, score, 1), "#{notes} : coupure interdite à tort"
+for notes in *{ "g/[0]g", "g/!g" }
+  score, ctxt = one_syllable notes, KOBO_WIDTH, noCounts
+  assert CL.isUnbreakableBefore(ctxt, score, 1), "#{notes} : coupure permise à tort"
 
 -- (5) Option inverse : avec unisonBreakBehavior = "breakable", le gg de ghggf
 --     peut de nouveau être coupé (comportement de gregorio actuel).
