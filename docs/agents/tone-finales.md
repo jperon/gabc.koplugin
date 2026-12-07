@@ -213,3 +213,40 @@ Le mode 5, lui, était déjà couvert par `euouae_termination` (119 EUOUAE,
 113 exactes, inchangé) : le 0 du tableau précédent pour les modes 3 et 5
 venait de la comparaison du verset fixe, pas de l'appariement EUOUAE.
 
+## Corrections des tons 1, 2\*, 6, 7, in directum et deus_festal (07-12-2026)
+
+Sources retenues : GregoBase 18352 (ton 1), 18354 (2\*), 18360 (6),
+18361 (7) et 7417 (deus_festal) ; Vesperale Romanum (MRoth1910) pour
+recouper 1, 6, 7 et in directum ; jgabc `in dir. romanus` (clone 7fc73cc,
+`hr f.`) ; LU p. 118 pour le ton in directum.
+
+| ton | correction | contrôle note à note |
+| :--- | :--- | :--- |
+| 1 | `D` = 18352 `d3`, `D-` = `d2`, `D2` = aucun `d` (cadence dactylique du LU) ; `g3` = `h g f h g g` (et non `h g f g g g`) | suffixes `h g f g h g g f e d` (d3), `h g f g g g f e d` (d2), `h g f h g g` (g3) |
+| 2\* | médiante complétée depuis la flexe : `h h i i h i j i i` | 18354 |
+| 6 | médiante par défaut à 1 accent + 1 préparation (`h g h f f`), variante 2 accents dans `mediant_alt` | 18360 (AR II), Vaticana VI |
+| 7 | `j` manquant après le premier `jr` : `k j j i j j` | 18361, Vesperale |
+| in_dir | terminaison `h f` (`hr f.`), page LU p. 118 (et non 124) | jgabc 7fc73cc, MRoth1910, LU p. 118 |
+| deus_festal | `gló(h')ri(h)ae.(g.)` (et non `ri(g)ae`) | GregoBase 7417, LU p. 250 |
+| 3 | vérifié : médiante `k j j i h j` et terminaison `b` = `j h j j i` conformes au Vesperale ; `a2`/`g` restent celles des antiphons (Vesperale en désaccord) | Vesperale, 18356, EUOUAE 3a2/3g |
+
+Remesure de l'appariement EUOUAE par mode (`gregobase-office.sqlite`,
+`difference_of` / `euouae_termination`) :
+
+| mode | EUOUAE | appariés avant → après | exactes avant → après |
+| ---: | ---: | :--- | :--- |
+| 1 | 749 | 739 → **738** | 735 → **734** |
+| 2 | 266 | 264 → 264 | 191 → 191 |
+| 3 | 210 | 182 → 182 | 173 → 173 |
+| 4 | 293 | 281 → 281 | 121 → 121 |
+| 5 | 119 | 113 → 113 | 113 → 113 |
+| 6 | 131 | 130 → 130 | 122 → 122 |
+| 7 | 454 | 450 → 450 | 444 → 444 |
+| 8 | 929 | 922 → 922 | 909 → 909 |
+
+Seul le mode 1 bouge : `g3` corrigé apparie les deux antiennes annotées
+`1g3` ; une antienne `1g4` (différence absente de la table) et une antienne
+non annotée se détachent, d'où −1 net. Les corrections de médiantes (2\*, 6,
+7) ne changent pas l'appariement EUOUAE, qui ne lit que les terminaisons ;
+in directum n'a pas de mode.
+
