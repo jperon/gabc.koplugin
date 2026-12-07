@@ -72,6 +72,10 @@ défaut est le romain ; pour ressembler aux livres de Solesmes, le port règle
 - L'annotation est centrée sur l'initiale (`x = staffLeft / 2`) et placée
   au-dessus par la mise en page exsurge, sans déplacer la lettrine ni la
   portée : pour un mode court, `lineExtent` garde la largeur de la lettrine.
+- Couleur : quand `render_svg` reçoit `staff_line_color`, l'annotation prend
+  cette couleur (même source que les lignes de portée) ; sans option elle
+  reste noire, et en noir elle est noire. La couleur est posée sur chaque
+  span, pas sur le `<text>` extérieur : MuPDF ne lit que les tspans.
 
 ## J3 — Vérification
 
@@ -79,7 +83,9 @@ défaut est le romain ; pour ressembler aux livres de Solesmes, le port règle
 au-dessus de la lettrine, lettrine et portée immobiles, pas de chevauchement ;
 `annotation:` prioritaire sur `mode:` ; rien avec `initial-style: 0` ; rien
 pour `p`, `e`, vide ; repli `opts.mode` ; empreinte de cache distincte par
-mode.
+mode. `test/staff_accent_spec.lua` vérifie que l'annotation, `<c>` et
+`*`/`**` suivent `staff_line_color` (et passent en noir quand il est noir),
+SVG et PNG à l'appui (`tmp/rouge-report/`).
 
 `sh test/run.sh test/annotation_spec.lua svg_spec.lua viewer_spec.lua
 api_spec.lua cache_spec.lua` : annotation OK, `svg_spec: 117/117 identical`,

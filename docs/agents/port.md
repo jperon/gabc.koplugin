@@ -162,9 +162,13 @@ portés. `updateMappingsFromSource` et la sérialisation ne sont pas portés
   `<text>` (`inline_text_styles`) ; le SVG de l'oracle n'est pas modifié.
 - **Couleur des lignes de portée.** Extension locale : `render_svg` accepte
   `staff_line_color`, appliqué à `ctxt.staffLineColor` (lignes de portée et
-  supplémentaires seulement ; neumes, clés et texte gardent
-  `neumeLineColor`). Le défaut du contexte reste `#000`, donc sans option le
-  SVG de l'oracle est inchangé. La rastérisation PNG demande
+  supplémentaires ; neumes et clés gardent `neumeLineColor`). La même
+  couleur est la source unique des accents rouges : `ctxt\setAccentColor`
+  colore les rubriques `<c>` (et caractères spéciaux), les astérisques de
+  chœur `*`/`**` et l'annotation du mode. En noir ces accents deviennent
+  noirs ; sans option ils gardent les défauts de l'oracle (`#d00` pour les
+  rubriques, noir ailleurs). Le défaut du contexte reste `#000`, donc sans
+  option le SVG de l'oracle est inchangé. La rastérisation PNG demande
   `setColorRendering true` (MuPDF, BlitBuffer RGB32 → PNG RGB) quand la
   couleur n'est pas noire, et garde le gris 8 bpp sinon : le rouge survit donc
   au PNG, alors qu'en gris il ne serait qu'un gris clair. En niveaux de gris
