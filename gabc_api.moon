@@ -135,6 +135,27 @@ draw_png = (svg, width, height, zoom, path, color) ->
   return nil, err or tostring drawn unless ok and drawn
   drawn
 
+-- Échelles effectives de gravure : les réglages (ou les options) puis, quand
+-- l'appelant demande une taille de texte précise (`text_size_px`, en px
+-- écran), le facteur global qui amène le texte lyrique à cette taille. Le
+-- texte lyrique vaut 0.9 × la taille de base (style « lyric » d'exsurge,
+-- exsurge/drawing.lua) ; le facteur s'applique aux trois échelles pour garder
+-- le rapport notes/texte choisi par l'utilisateur.
+sizes = (opts) ->
+  note = opts.note_scale or setting_factor NOTE_KEY, 10, 400
+  text = opts.text_scale or setting_factor TEXT_KEY, 10, 300
+  nabc = opts.nabc_scale or setting_factor NABC_KEY, 50, 200
+  target = tonumber opts.text_size_px
+  if target and target > 0
+    _, base_text = (env.get!).font_sizes!
+    base = (env.get!).scale(base_text) * text * 0.9
+    if base > 0
+      factor = target / base
+      note *= factor
+      text *= factor
+      nabc *= factor
+  note, text, nabc
+
 -- opts.mode : mode de la pièce (p. ex. chants.mode), utilisé comme
 -- annotation au-dessus de la lettrine quand le GABC n'en porte pas.
 -- opts.split_lines : renvoie la liste ordonnée des PNG, une image par système
@@ -145,9 +166,7 @@ render_png = (gabc, opts) ->
   width = tonumber opts.width_px
   return nil, "width_px est obligatoire" unless width and width > 0
   width = math.floor width
-  note = opts.note_scale or setting_factor NOTE_KEY, 10, 400
-  text = opts.text_scale or setting_factor TEXT_KEY, 10, 300
-  nabc = opts.nabc_scale or setting_factor NABC_KEY, 50, 200
+  note, text, nabc = sizes opts
   dir = opts.cache_dir or default_cache_dir!
   split = opts.split_lines == true
   color = staff_line_color opts
@@ -216,10 +235,8 @@ M = {
     width = tonumber opts.width_px
     return nil, "width_px est obligatoire" unless width and width > 0
     dir = opts.cache_dir or default_cache_dir!
-    dir .. "/" .. cache_name(gabc, math.floor(width),
-      opts.note_scale or setting_factor(NOTE_KEY, 10, 400),
-      opts.text_scale or setting_factor(TEXT_KEY, 10, 300),
-      opts.nabc_scale or setting_factor(NABC_KEY, 50, 200),
+    note, text, nabc = sizes opts
+    dir .. "/" .. cache_name(gabc, math.floor(width), note, text, nabc,
       opts.mode, nil, staff_line_color(opts))
 }
 

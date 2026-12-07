@@ -80,6 +80,28 @@ if not (bad == nil and bad_err) then
 end
 print("render: échelles et erreurs OK")
 
+-- text_size_px : l'appelant (office cum cantu) demande la taille du texte
+-- lyrique en px écran. L'échelle globale est ajustée pour l'atteindre, les
+-- trois échelles bougent du même facteur (rapport notes/texte conservé), et
+-- la taille demandée entre dans l'empreinte du cache.
+local engine = require "gabc_engine"
+local env = require "gabc_env"
+local sized = api.render_png(gabc, {
+    width_px = 640, cache_dir = cache_dir, text_size_px = 24,
+    note_scale = 1.5, staff_line_red = false,
+})
+assert(sized and sized ~= path, "text_size_px doit faire partie de l'empreinte")
+assert(api.path_for(gabc, { width_px = 640, cache_dir = cache_dir,
+    text_size_px = 24, note_scale = 1.5 }) == sized,
+    "path_for doit nommer comme render_png")
+local _, base_text = env.get().font_sizes()
+local lyric = env.get().scale(base_text) * engine.text_scale * 0.9
+assert(math.abs(lyric - 24) < 1e-6,
+    "texte lyrique " .. tostring(lyric) .. " px au lieu de 24")
+assert(math.abs(engine.note_scale / engine.text_scale - 1.5) < 1e-9,
+    "le rapport notes/texte doit être conservé")
+print("render: text_size_px fixe la taille du texte lyrique")
+
 -- Découpe par système : un GABC réel à plusieurs lignes donne N PNG de la
 -- même largeur et du même zoom que le rendu entier, et la somme des hauteurs
 -- vaut (à l'arrondi près) la hauteur entière. La lettrine et l'annotation

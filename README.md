@@ -76,9 +76,12 @@ local path, err = api.render_png(gabc_source, { width_px = 600 })
 `render_png` renvoie un **chemin de fichier**, jamais un widget : utilisable
 dans `Trapper:dismissableRunInSubprocess(...)`. Le sous-processus doit recevoir
 `FONTDIR` (dossier KOReader contenant `urw/`). `opts` : `width_px`
-(obligatoire), `note_scale`, `text_scale`, `nabc_scale`, `cache_dir`,
-`split_lines`, `mode`, `staff_line_red` (booléen, défaut vrai) et
-`staff_line_color` (hex, défaut `#ff0000`). Sans `split_lines`, une image pour
+(obligatoire), `note_scale`, `text_scale`, `nabc_scale`, `text_size_px`,
+`cache_dir`, `split_lines`, `mode`, `staff_line_red` (booléen, défaut vrai) et
+`staff_line_color` (hex, défaut `#ff0000`). `text_size_px` demande une taille
+de texte lyrique en px écran (celle du texte courant de l'office) : les trois
+échelles sont multipliées par le même facteur pour l'atteindre, sans changer
+le rapport notes/texte. Sans `split_lines`, une image pour
 tout le score ; avec `split_lines = true`, une liste ordonnée d'images, une par
 système. Le PNG est en niveaux de gris sur fond blanc quand les lignes sont
 noires, en RGB(A) sinon (le rouge des lignes doit survivre à la
