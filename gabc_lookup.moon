@@ -84,6 +84,13 @@ JOIN segment_texts st ON st.key = sm.key
 WHERE sm.key = ? AND st.genre = 'invitatorium_repetitio'
 ORDER BY sm.chant_id, sm.idx
 ]]
+-- Une ligne par code H###/W### résolu, jamais par antienne ; `chant_id`
+-- désigne le ton complet. Table optionnelle (absente d'un export v1).
+INDICATION = [[
+SELECT chant_id, source_book, source_page, note
+FROM invitatorium_indications
+WHERE code = ?
+]]
 
 rows_of = (stmt, bind) ->
   stmt\reset!
@@ -284,6 +291,7 @@ M.open = (db_path) ->
   tone_stmt = optional TONE_BY_ID
   tone_segments_stmt = optional TONE_SEGMENTS
   reprise_stmt = optional REPRISE
+  indication_stmt = optional INDICATION
 
   handle = {
     lookup: (text, genre, prefs, context) =>
@@ -451,6 +459,24 @@ M.open = (db_path) ->
         }
       nil
 
+    -- Indication H###/W### résolue vers un ton complet. Sans table, base v1
+    -- ou code non résolu : nil, sans erreur (repli vers le choix par mode).
+    lookup_invitatorium_indication: (code) =>
+      return nil unless indication_stmt and code
+      rows = rows_of indication_stmt, {tostring code}
+      row = rows[1]
+      return nil unless row
+      {
+        chant_id: tonumber row[1]
+        source_book: row[2]
+        source_page: row[3]
+        note: row[4]
+      }
+
+    -- Alias court, même contrat que lookup_invitatorium_indication.
+    invitatorium_indication: (code) =>
+      self\lookup_invitatorium_indication code
+
     versions: =>
       out = {}
       for row in *rows_of versions_stmt
@@ -477,6 +503,7 @@ M.open = (db_path) ->
       tone_stmt\close! if tone_stmt
       tone_segments_stmt\close! if tone_segments_stmt
       reprise_stmt\close! if reprise_stmt
+      indication_stmt\close! if indication_stmt
       db\close!
       true
   }
