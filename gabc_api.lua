@@ -177,6 +177,24 @@ draw_png = function(svg, width, height, zoom, path, color)
   end
   return drawn
 end
+local sizes
+sizes = function(opts)
+  local note = opts.note_scale or setting_factor(NOTE_KEY, 10, 400)
+  local text = opts.text_scale or setting_factor(TEXT_KEY, 10, 300)
+  local nabc = opts.nabc_scale or setting_factor(NABC_KEY, 50, 200)
+  local target = tonumber(opts.text_size_px)
+  if target and target > 0 then
+    local _, base_text = (env.get()).font_sizes()
+    local base = (env.get()).scale(base_text) * text * 0.9
+    if base > 0 then
+      local factor = target / base
+      note = note * factor
+      text = text * factor
+      nabc = nabc * factor
+    end
+  end
+  return note, text, nabc
+end
 local render_png
 render_png = function(gabc, opts)
   opts = opts or { }
@@ -185,9 +203,7 @@ render_png = function(gabc, opts)
     return nil, "width_px est obligatoire"
   end
   width = math.floor(width)
-  local note = opts.note_scale or setting_factor(NOTE_KEY, 10, 400)
-  local text = opts.text_scale or setting_factor(TEXT_KEY, 10, 300)
-  local nabc = opts.nabc_scale or setting_factor(NABC_KEY, 50, 200)
+  local note, text, nabc = sizes(opts)
   local dir = opts.cache_dir or default_cache_dir()
   local split = opts.split_lines == true
   local color = staff_line_color(opts)
@@ -296,7 +312,8 @@ local M = {
       return nil, "width_px est obligatoire"
     end
     local dir = opts.cache_dir or default_cache_dir()
-    return dir .. "/" .. cache_name(gabc, math.floor(width), opts.note_scale or setting_factor(NOTE_KEY, 10, 400), opts.text_scale or setting_factor(TEXT_KEY, 10, 300), opts.nabc_scale or setting_factor(NABC_KEY, 50, 200), opts.mode, nil, staff_line_color(opts))
+    local note, text, nabc = sizes(opts)
+    return dir .. "/" .. cache_name(gabc, math.floor(width), note, text, nabc, opts.mode, nil, staff_line_color(opts))
   end
 }
 return M
