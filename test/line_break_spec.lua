@@ -1,0 +1,230 @@
+local ex = require("exsurge")
+local Drawing = require("exsurge.drawing")
+local Gabc = require("exsurge.gabc")
+local Chant = require("exsurge.chant")
+local CL = require("exsurge.chantline")
+local NoteShape = require("exsurge.chantconst").NoteShape
+local SCREEN_W, SCREEN_H = 800, 1100
+local scale = math.min(SCREEN_W, SCREEN_H) / 600
+local MARGIN = math.ceil(15 * scale)
+local KOBO_WIDTH = SCREEN_W - 2 * MARGIN
+local KOBO_STAFF = math.ceil(12 * scale) / 2
+local KOBO_TEXT = math.ceil(18 * scale)
+local layout
+layout = function(source, width, opts)
+  if width == nil then
+    width = KOBO_WIDTH
+  end
+  if opts == nil then
+    opts = { }
+  end
+  local ctxt = Drawing.ChantContext.new()
+  ctxt:setFont("Fake", KOBO_TEXT, { }, {
+    Regular = ex.fakeFont
+  })
+  ctxt:setGlyphScaling(KOBO_STAFF / ctxt.glyphPunctumWidth)
+  for key, value in pairs(opts) do
+    ctxt[key] = value
+  end
+  local mappings = Gabc.createMappingsFromSource(ctxt, source)
+  local score = Chant.ChantScore.new(ctxt, mappings, false)
+  score:performLayout(ctxt)
+  score:layoutChantLines(ctxt, width)
+  return score, ctxt
+end
+local one_syllable
+one_syllable = function(notes, width, opts)
+  if width == nil then
+    width = KOBO_WIDTH
+  end
+  if opts == nil then
+    opts = { }
+  end
+  return layout("name: Test;\n%%\n(" .. notes .. ") Test (::)", width, opts)
+end
+local boundaries
+boundaries = function(score)
+  local out = { }
+  local _list_0 = score.lines
+  for _index_0 = 1, #_list_0 do
+    local line = _list_0[_index_0]
+    out[#out + 1] = line.notationsStartIndex + line.numNotationsOnLine
+  end
+  return out
+end
+local between
+between = function(score, a, b)
+  local _list_0 = boundaries(score)
+  for _index_0 = 1, #_list_0 do
+    local k = _list_0[_index_0]
+    if k >= a and k < b then
+      return true
+    end
+  end
+  return false
+end
+local assert_same_line
+assert_same_line = function(score, a, b, label)
+  return assert(not between(score, a, b), tostring(label) .. " : coupure entre les notations " .. tostring(a) .. " et " .. tostring(b) .. " alors qu'elles sont insécables")
+end
+local assert_split
+assert_split = function(score, a, b, label)
+  return assert(between(score, a, b), tostring(label) .. " : aucune coupure entre les notations " .. tostring(a) .. " et " .. tostring(b))
+end
+local assert_no_pressus_cut
+assert_no_pressus_cut = function(score, label)
+  local _list_0 = boundaries(score)
+  for _index_0 = 1, #_list_0 do
+    local k = _list_0[_index_0]
+    local prev, next = score.notations[k], score.notations[k + 1]
+    if prev and next and prev.notes and next.notes and prev.mapping == next.mapping then
+      local lastNote, firstNote = prev.notes[#prev.notes], next.notes[1]
+      if lastNote.staffPosition == firstNote.staffPosition and lastNote.shape ~= NoteShape.Stropha and firstNote.shape ~= NoteShape.Stropha then
+        error(tostring(label) .. " : pressus coupé entre les notations " .. tostring(k) .. " et " .. tostring(k + 1))
+      end
+    end
+  end
+end
+local assert_no_count_cut
+assert_no_count_cut = function(score, label, total, initial, final)
+  if total == nil then
+    total = 10
+  end
+  if initial == nil then
+    initial = 4
+  end
+  if final == nil then
+    final = 4
+  end
+  local notations = score.notations
+  local starts = { }
+  for k = 1, #notations do
+    if notations[k].firstOfParentheses then
+      starts[#starts + 1] = k
+    end
+  end
+  for si, s in ipairs(starts) do
+    local e = (starts[si + 1] or #notations + 1) - 1
+    local count = 0
+    for k = s, e do
+      count = count + #(notations[k].notes or { })
+    end
+    local before = 0
+    for k = s, e - 1 do
+      local _continue_0 = false
+      repeat
+        before = before + #(notations[k].notes or { })
+        local next = notations[k + 1]
+        if notations[k].isDivider or next.isClef or next.firstOfParentheses then
+          _continue_0 = true
+          break
+        end
+        if count < total or before < initial or count - before < final then
+          error(tostring(label) .. " : syllabe coupée après " .. tostring(before) .. "/" .. tostring(count) .. " notes (borne " .. tostring(k) .. ")")
+        end
+        _continue_0 = true
+      until true
+      if not _continue_0 then
+        break
+      end
+    end
+  end
+end
+local noCounts = {
+  unbreakableSyllableNotes = 0,
+  unbreakableInitialNotes = 0,
+  unbreakableFinalNotes = 0
+}
+local _list_0 = {
+  40,
+  80
+}
+for _index_0 = 1, #_list_0 do
+  local width = _list_0[_index_0]
+  assert_same_line(one_syllable("ghggf", width, noCounts), 1, 2, "ghggf à " .. tostring(width) .. " px")
+end
+local _list_1 = {
+  "ghhg",
+  "jvIHhg",
+  "ghh"
+}
+for _index_0 = 1, #_list_1 do
+  local notes = _list_1[_index_0]
+  local score, ctxt = one_syllable(notes, KOBO_WIDTH, noCounts)
+  local checked = 0
+  for k = 1, #score.notations - 1 do
+    local _continue_0 = false
+    repeat
+      local prev, next = score.notations[k], score.notations[k + 1]
+      if not (prev.notes and next.notes and prev.mapping == next.mapping) then
+        _continue_0 = true
+        break
+      end
+      if not (prev.notes[#prev.notes].staffPosition == next.notes[1].staffPosition) then
+        _continue_0 = true
+        break
+      end
+      checked = checked + 1
+      assert(CL.isUnbreakableBefore(ctxt, score, k), tostring(notes) .. " : unisson coupable en " .. tostring(k))
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  assert(checked > 0, tostring(notes) .. " : aucun unisson trouvé")
+end
+local score, ctxt = one_syllable("hgg'f", KOBO_WIDTH, noCounts)
+assert(CL.isUnbreakableBefore(ctxt, score, 1), "hgg'f : unisson coupé malgré l'ictus")
+score, ctxt = one_syllable("ssss", KOBO_WIDTH, noCounts)
+assert(not CL.isUnbreakableBefore(ctxt, score, 1), "strophæ : coupure interdite à tort")
+local opts = {
+  unisonBreakBehavior = "breakable"
+}
+for key, value in pairs(noCounts) do
+  opts[key] = value
+end
+assert_split(one_syllable("ghggf", 40, opts), 1, 2, "ghggf breakable à 40 px")
+score, ctxt = one_syllable("ghghghghghgh")
+local before = 0
+for k = 1, #score.notations - 1 do
+  local _continue_0 = false
+  repeat
+    local prev, next = score.notations[k], score.notations[k + 1]
+    before = before + #(prev.notes or { })
+    local count = before
+    for j = k + 1, #score.notations do
+      count = count + #(score.notations[j].notes or { })
+    end
+    if prev.isDivider or next.isClef or next.firstOfParentheses then
+      _continue_0 = true
+      break
+    end
+    local blocked = count < 10 or before < 4 or count - before < 4
+    assert(CL.isUnbreakableBefore(ctxt, score, k) == blocked, "12 notes : borne " .. tostring(k) .. " (" .. tostring(before) .. "/" .. tostring(count) .. ") " .. tostring((function()
+      if blocked then
+        return 'doit être'
+      else
+        return 'ne doit pas être'
+      end
+    end)()) .. " bloquée")
+    _continue_0 = true
+  until true
+  if not _continue_0 then
+    break
+  end
+end
+score, ctxt = one_syllable("ghghghghghgh")
+ctxt.unbreakableSyllableNotes = 0
+ctxt.unbreakableInitialNotes = 2
+ctxt.unbreakableFinalNotes = 2
+assert(CL.isUnbreakableBefore(ctxt, score, 1), "initial=2 : borne 1 bloquée")
+assert(not CL.isUnbreakableBefore(ctxt, score, 2), "initial=2 : borne 2 libre")
+local f = assert(io.open("test/fixtures/ad-te-levavi.gabc", "rb"))
+local source = f:read("*a")
+f:close()
+score = layout(source)
+assert(#score.lines > 3, "Ad te levavi : une seule ligne ?")
+assert_no_pressus_cut(score, "Ad te levavi")
+assert_no_count_cut(score, "Ad te levavi")
+return print("line_break_spec : ok")

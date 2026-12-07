@@ -1,0 +1,158 @@
+-- Coupures de ligne dans une syllabe (gregorio#1504, \gresetunisonbreakbehavior
+-- et \gresetunbreakablesyllablenotes) : cas synthétiques et introït réel
+-- « Ad te levavi » (Gregobase 132, Graduale Romanum 1961, p. 1) à la largeur
+-- utile de la Kobo.
+--
+-- Largeur : écran 800x1100, l'échelle de taille suit le plus petit côté
+-- (600 px = 100 %), marge 15 dp, portée 12 dp, texte 18 dp. exsurge reçoit la
+-- moitié de l'intervalle de portée (voir docs/agents/port.md, « Tailles »).
+
+ex = require("exsurge")
+Drawing = require("exsurge.drawing")
+Gabc = require("exsurge.gabc")
+Chant = require("exsurge.chant")
+CL = require("exsurge.chantline")
+NoteShape = require("exsurge.chantconst").NoteShape
+
+SCREEN_W, SCREEN_H = 800, 1100
+scale = math.min(SCREEN_W, SCREEN_H) / 600
+MARGIN = math.ceil 15 * scale
+KOBO_WIDTH = SCREEN_W - 2 * MARGIN
+KOBO_STAFF = math.ceil(12 * scale) / 2
+KOBO_TEXT = math.ceil 18 * scale
+
+-- Score mis en page comme le moteur, avec la police factice du contrat
+-- (test/reference) : les largeurs restent déterministes.
+layout = (source, width = KOBO_WIDTH, opts = {}) ->
+  ctxt = Drawing.ChantContext.new!
+  ctxt\setFont "Fake", KOBO_TEXT, {}, { Regular: ex.fakeFont }
+  ctxt\setGlyphScaling KOBO_STAFF / ctxt.glyphPunctumWidth
+  for key, value in pairs opts
+    ctxt[key] = value
+  mappings = Gabc.createMappingsFromSource ctxt, source
+  score = Chant.ChantScore.new ctxt, mappings, false
+  score\performLayout ctxt
+  score\layoutChantLines ctxt, width
+  score, ctxt
+
+one_syllable = (notes, width = KOBO_WIDTH, opts = {}) ->
+  layout "name: Test;\n%%\n(" .. notes .. ") Test (::)", width, opts
+
+-- Bornes de lignes en nombre de notations : la ligne suivante commence après.
+boundaries = (score) ->
+  out = {}
+  for line in *score.lines
+    out[#out + 1] = line.notationsStartIndex + line.numNotationsOnLine
+  out
+
+between = (score, a, b) ->
+  for k in *boundaries score
+    return true if k >= a and k < b
+  false
+
+assert_same_line = (score, a, b, label) ->
+  assert not between(score, a, b),
+    "#{label} : coupure entre les notations #{a} et #{b} alors qu'elles sont insécables"
+
+assert_split = (score, a, b, label) ->
+  assert between(score, a, b),
+    "#{label} : aucune coupure entre les notations #{a} et #{b}"
+
+-- Vérification indépendante : aucune borne de ligne ne sépare deux notes de
+-- même hauteur d'une même syllabe (le pressus de gregorio#1504), sauf strophæ.
+assert_no_pressus_cut = (score, label) ->
+  for k in *boundaries score
+    prev, next = score.notations[k], score.notations[k + 1]
+    if prev and next and prev.notes and next.notes and prev.mapping == next.mapping
+      lastNote, firstNote = prev.notes[#prev.notes], next.notes[1]
+      if lastNote.staffPosition == firstNote.staffPosition and
+          lastNote.shape != NoteShape.Stropha and firstNote.shape != NoteShape.Stropha
+        error "#{label} : pressus coupé entre les notations #{k} et #{k + 1}"
+
+-- Vérification indépendante de \gresetunbreakablesyllablenotes (défauts
+-- 10/4/4) : une syllabe de moins de 10 notes ne se coupe pas ; au début et à
+-- la fin, 4 notes restent ensemble.
+assert_no_count_cut = (score, label, total = 10, initial = 4, final = 4) ->
+  notations = score.notations
+  starts = {}
+  for k = 1, #notations
+    starts[#starts + 1] = k if notations[k].firstOfParentheses
+  for si, s in ipairs starts
+    e = (starts[si + 1] or #notations + 1) - 1
+    count = 0
+    for k = s, e
+      count += #(notations[k].notes or {})
+    before = 0
+    for k = s, e - 1
+      before += #(notations[k].notes or {})
+      next = notations[k + 1]
+      continue if notations[k].isDivider or next.isClef or next.firstOfParentheses
+      if count < total or before < initial or count - before < final
+        error "#{label} : syllabe coupée après #{before}/#{count} notes (borne #{k})"
+
+-- (1) Unisson dans un melisma : ghggf garde le gg ensemble, même quand la
+--     ligne est trop courte pour les deux neumes (débordement, pas coupure).
+noCounts = { unbreakableSyllableNotes: 0, unbreakableInitialNotes: 0, unbreakableFinalNotes: 0 }
+for width in *{ 40, 80 }
+  assert_same_line one_syllable("ghggf", width, noCounts), 1, 2, "ghggf à #{width} px"
+
+-- (2) Autres exemples de l'issue : ghhg, jvIHhg, ghh.
+for notes in *{ "ghhg", "jvIHhg", "ghh" }
+  score, ctxt = one_syllable notes, KOBO_WIDTH, noCounts
+  checked = 0
+  for k = 1, #score.notations - 1
+    prev, next = score.notations[k], score.notations[k + 1]
+    continue unless prev.notes and next.notes and prev.mapping == next.mapping
+    continue unless prev.notes[#prev.notes].staffPosition == next.notes[1].staffPosition
+    checked += 1
+    assert CL.isUnbreakableBefore(ctxt, score, k), "#{notes} : unisson coupable en #{k}"
+  assert checked > 0, "#{notes} : aucun unisson trouvé"
+
+-- (3) Ictus : hgg'f reste insécable (l'ictus ne change pas la hauteur).
+score, ctxt = one_syllable "hgg'f", KOBO_WIDTH, noCounts
+assert CL.isUnbreakableBefore(ctxt, score, 1), "hgg'f : unisson coupé malgré l'ictus"
+
+-- (4) Strophæ : la distropha/tristropha peut se couper.
+score, ctxt = one_syllable "ssss", KOBO_WIDTH, noCounts
+assert not CL.isUnbreakableBefore(ctxt, score, 1), "strophæ : coupure interdite à tort"
+
+-- (5) Option inverse : avec unisonBreakBehavior = "breakable", le gg de ghggf
+--     peut de nouveau être coupé (comportement de gregorio actuel).
+opts = { unisonBreakBehavior: "breakable" }
+for key, value in pairs noCounts
+  opts[key] = value
+assert_split one_syllable("ghggf", 40, opts), 1, 2, "ghggf breakable à 40 px"
+
+-- (6) \gresetunbreakablesyllablenotes : une syllabe de 12 notes ne se coupe
+--     qu'entre la 4e et la 9e note.
+score, ctxt = one_syllable "ghghghghghgh"
+before = 0
+for k = 1, #score.notations - 1
+  prev, next = score.notations[k], score.notations[k + 1]
+  before += #(prev.notes or {})
+  count = before
+  for j = k + 1, #score.notations
+    count += #(score.notations[j].notes or {})
+  continue if prev.isDivider or next.isClef or next.firstOfParentheses
+  blocked = count < 10 or before < 4 or count - before < 4
+  assert CL.isUnbreakableBefore(ctxt, score, k) == blocked,
+    "12 notes : borne #{k} (#{before}/#{count}) #{if blocked then 'doit être' else 'ne doit pas être'} bloquée"
+-- Les valeurs sont paramétrables.
+score, ctxt = one_syllable "ghghghghghgh"
+ctxt.unbreakableSyllableNotes = 0
+ctxt.unbreakableInitialNotes = 2
+ctxt.unbreakableFinalNotes = 2
+assert CL.isUnbreakableBefore(ctxt, score, 1), "initial=2 : borne 1 bloquée"
+assert not CL.isUnbreakableBefore(ctxt, score, 2), "initial=2 : borne 2 libre"
+
+-- (7) Cas réel : l'introït « Ad te levavi » à la largeur de la Kobo ne coupe
+--     ni pressus ni syllabe.
+f = assert io.open "test/fixtures/ad-te-levavi.gabc", "rb"
+source = f\read "*a"
+f\close!
+score = layout source
+assert #score.lines > 3, "Ad te levavi : une seule ligne ?"
+assert_no_pressus_cut score, "Ad te levavi"
+assert_no_count_cut score, "Ad te levavi"
+
+print "line_break_spec : ok"
