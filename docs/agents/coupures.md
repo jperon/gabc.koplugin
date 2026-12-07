@@ -56,11 +56,14 @@ notation de la syllabe suivante.
 
 ## Comportement des découpeurs
 
-- Glouton : à une borne insécable, la notation déborde plutôt que de passer à
-  la ligne (et `forceBreak` ne la sépare pas) ; la boucle de repli des barres
-  ne franchit pas non plus une borne insécable.
+- Glouton : à une borne insécable, la coupure recule à la dernière borne
+  sécable précédente (le groupe passe à la ligne suivante) ; la boucle de
+  repli des barres ne franchit pas une borne insécable et l'heuristique de
+  débordement (`maxNumNotationsOnLine`) ne la rétablit pas. Si le groupe
+  entier est plus large que la ligne, repli sur l'ancien comportement (la
+  syllabe est coupée), comme TeX avec une boîte trop large.
 - Optimal : `isBlocked` refuse la borne. Si aucun point de coupure n'est
-  faisable, le plan retombe sur le glouton, qui déborde de la même façon.
+  faisable, le plan retombe sur le glouton.
 
 ## Oracle
 

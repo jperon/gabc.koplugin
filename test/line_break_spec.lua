@@ -147,26 +147,54 @@ assert_no_count_cut = function(score, label, total, initial, final)
     end
   end
 end
+local assert_line_geometry
+assert_line_geometry = function(score, label)
+  local dividers = 0
+  for li, line in ipairs(score.lines) do
+    local prevNotation = nil
+    local prevLyric = nil
+    for k = line.notationsStartIndex + 1, line.notationsStartIndex + line.numNotationsOnLine do
+      local n = score.notations[k]
+      if n.isDivider then
+        dividers = dividers + 1
+        assert(n.bounds:right() <= line.staffRight + 0.01, tostring(label) .. " : barre hors largeur ligne " .. tostring(li))
+      end
+      if prevNotation then
+        assert(n.bounds.x >= prevNotation.bounds:right() - 0.01, tostring(label) .. " : notations superposées ligne " .. tostring(li) .. " (" .. tostring(prevNotation.className) .. "/" .. tostring(n.className) .. ")")
+      end
+      prevNotation = n
+      local _list_0 = (n.lyrics or { })
+      for _index_0 = 1, #_list_0 do
+        local lyric = _list_0[_index_0]
+        if prevLyric and lyric.bounds.y == prevLyric.bounds.y then
+          assert(lyric:getLeft() >= prevLyric:getRight() - 0.01, tostring(label) .. " : paroles superposées ligne " .. tostring(li) .. " (" .. tostring(prevLyric.text) .. "/" .. tostring(lyric.text) .. ")")
+        end
+        prevLyric = lyric
+      end
+    end
+    local last = score.notations[line.notationsStartIndex + line.numNotationsOnLine]
+    if last then
+      assert(last.bounds:right() + (last.calculatedTrailingSpace or 0) <= line.staffRight + 0.01, tostring(label) .. " : ligne " .. tostring(li) .. " au-delà de la largeur")
+    end
+  end
+  return assert(dividers > 0, tostring(label) .. " : aucune barre")
+end
 local noCounts = {
   unbreakableSyllableNotes = 0,
   unbreakableInitialNotes = 0,
   unbreakableFinalNotes = 0
 }
+assert_same_line(one_syllable("ghggf", 80, noCounts), 1, 2, "ghggf à 80 px")
+local pair = layout("name: Test;\n%%\n(g) A (ghggf) Test (::)", 80, noCounts)
+assert_same_line(pair, 2, 3, "paire déplacée d'un bloc à 80 px")
+assert_split(one_syllable("ghggf", 40, noCounts), 1, 2, "ghggf à 40 px (repli)")
 local _list_0 = {
-  60,
-  80
-}
-for _index_0 = 1, #_list_0 do
-  local width = _list_0[_index_0]
-  assert_same_line(one_syllable("ghggf", width, noCounts), 1, 2, "ghggf à " .. tostring(width) .. " px")
-end
-local _list_1 = {
   "ghhg",
   "jvIHhg",
   "ghh"
 }
-for _index_0 = 1, #_list_1 do
-  local notes = _list_1[_index_0]
+for _index_0 = 1, #_list_0 do
+  local notes = _list_0[_index_0]
   local score, ctxt = one_syllable(notes, KOBO_WIDTH, noCounts)
   local checked = 0
   for k = 1, #score.notations - 1 do
@@ -203,21 +231,21 @@ score, ctxt = one_syllable("g/g", KOBO_WIDTH, noCounts)
 assert(not CL.isUnbreakableBefore(ctxt, score, 1), "g/g : coupure interdite à tort")
 score, ctxt = one_syllable("g!/g", KOBO_WIDTH, noCounts)
 assert(CL.isUnbreakableBefore(ctxt, score, 1), "g!/g : coupure permise à tort")
-local _list_2 = {
+local _list_1 = {
   "g//g",
   "g/[2]g"
 }
-for _index_0 = 1, #_list_2 do
-  local notes = _list_2[_index_0]
+for _index_0 = 1, #_list_1 do
+  local notes = _list_1[_index_0]
   score, ctxt = one_syllable(notes, KOBO_WIDTH, noCounts)
   assert(not CL.isUnbreakableBefore(ctxt, score, 1), tostring(notes) .. " : coupure interdite à tort")
 end
-local _list_3 = {
+local _list_2 = {
   "g/[0]g",
   "g/!g"
 }
-for _index_0 = 1, #_list_3 do
-  local notes = _list_3[_index_0]
+for _index_0 = 1, #_list_2 do
+  local notes = _list_2[_index_0]
   score, ctxt = one_syllable(notes, KOBO_WIDTH, noCounts)
   assert(CL.isUnbreakableBefore(ctxt, score, 1), tostring(notes) .. " : coupure permise à tort")
 end
@@ -228,20 +256,19 @@ for key, value in pairs(noCounts) do
   opts[key] = value
 end
 assert_split(one_syllable("ghggf", 60, opts), 1, 2, "ghggf breakable à 60 px")
-local gabc_source = "name: Test;\n%%\n(ghggf) Test (::)"
-local _, default_lines = ex.render_svg(gabc_source, 40, noCounts)
-local breakable_lines
-_, breakable_lines = ex.render_svg(gabc_source, 40, opts)
-assert(#default_lines < #breakable_lines, "render_svg : l'option ne change pas les coupures (" .. tostring(#default_lines) .. " vs " .. tostring(#breakable_lines) .. ")")
+local gabc_source = "name: Test;\n%%\n(g) A (ghggf) Test (::)"
+local default_svg = ex.render_svg(gabc_source, 60, noCounts)
+local breakable_svg = ex.render_svg(gabc_source, 60, opts)
+assert(default_svg ~= breakable_svg, "render_svg : l'option ne change pas les coupures")
 require("gabc_env").set(require("gabc_pure"))
 local Engine = require("gabc_engine")
 Engine.set_base_sizes(12, 18)
 local engine_source = "name: Test;\n%%\n(g) A (h) B (ghghghhhghghgh) Long (::)"
-local engine_svg, engine_lines = Engine.render(engine_source, 42, {
+local engine_svg = Engine.render(engine_source, 100, {
   unison_break_behavior = "breakable"
 })
-local engine_default, engine_default_lines = Engine.render(engine_source, 42)
-assert(engine_svg and engine_default and #engine_lines > #engine_default_lines, "gabc_engine : option non transmise")
+local engine_default = Engine.render(engine_source, 100)
+assert(engine_svg and engine_default and engine_svg ~= engine_default, "gabc_engine : option non transmise")
 score, ctxt = one_syllable("ghghghghghgh")
 local before = 0
 for k = 1, #score.notations - 1 do
@@ -283,12 +310,12 @@ f:close()
 require("ffi/loadlib")
 local Font = require("gabc_font")
 local real = Font.load()
-local _list_4 = {
+local _list_3 = {
   nil,
   real
 }
-for _index_0 = 1, #_list_4 do
-  local font = _list_4[_index_0]
+for _index_0 = 1, #_list_3 do
+  local font = _list_3[_index_0]
   local label
   if font then
     label = "Ad te levavi (police réelle)"
@@ -299,5 +326,6 @@ for _index_0 = 1, #_list_4 do
   assert(#score.lines > 3, tostring(label) .. " : une seule ligne ?")
   assert_no_pressus_cut(score, label)
   assert_no_count_cut(score, label)
+  assert_line_geometry(score, label)
 end
 return print("line_break_spec : ok")

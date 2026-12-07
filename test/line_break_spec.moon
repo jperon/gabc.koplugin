@@ -98,11 +98,42 @@ assert_no_count_cut = (score, label, total = 10, initial = 4, final = 4) ->
       if count < total or before < initial or count - before < final
         error "#{label} : syllabe coupée après #{before}/#{count} notes (borne #{k})"
 
--- (1) Unisson dans un melisma : ghggf garde le gg ensemble, même quand la
---     ligne est trop courte pour les deux neumes (débordement, pas coupure).
+-- Vérification indépendante de la géométrie d'une ligne : rien au-delà de la
+-- largeur, aucune notation ni parole superposée, toutes les barres présentes.
+assert_line_geometry = (score, label) ->
+  dividers = 0
+  for li, line in ipairs score.lines
+    prevNotation = nil
+    prevLyric = nil
+    for k = line.notationsStartIndex + 1, line.notationsStartIndex + line.numNotationsOnLine
+      n = score.notations[k]
+      if n.isDivider
+        dividers += 1
+        assert n.bounds\right! <= line.staffRight + 0.01,
+          "#{label} : barre hors largeur ligne #{li}"
+      if prevNotation
+        assert n.bounds.x >= prevNotation.bounds\right! - 0.01,
+          "#{label} : notations superposées ligne #{li} (#{prevNotation.className}/#{n.className})"
+      prevNotation = n
+      for lyric in *(n.lyrics or {})
+        if prevLyric and lyric.bounds.y == prevLyric.bounds.y
+          assert lyric\getLeft! >= prevLyric\getRight! - 0.01,
+            "#{label} : paroles superposées ligne #{li} (#{prevLyric.text}/#{lyric.text})"
+        prevLyric = lyric
+    last = score.notations[line.notationsStartIndex + line.numNotationsOnLine]
+    if last
+      assert last.bounds\right! + (last.calculatedTrailingSpace or 0) <= line.staffRight + 0.01,
+        "#{label} : ligne #{li} au-delà de la largeur"
+  assert dividers > 0, "#{label} : aucune barre"
+
+-- (1) Unisson dans un melisma : le gg reste ensemble ; quand la paire ne
+--     tient pas sur la ligne, elle passe entière à la suivante ; si la paire
+--     est plus large que la ligne, repli sur l'ancien comportement.
 noCounts = { unbreakableSyllableNotes: 0, unbreakableInitialNotes: 0, unbreakableFinalNotes: 0 }
-for width in *{ 60, 80 }
-  assert_same_line one_syllable("ghggf", width, noCounts), 1, 2, "ghggf à #{width} px"
+assert_same_line one_syllable("ghggf", 80, noCounts), 1, 2, "ghggf à 80 px"
+pair = layout "name: Test;\n%%\n(g) A (ghggf) Test (::)", 80, noCounts
+assert_same_line pair, 2, 3, "paire déplacée d'un bloc à 80 px"
+assert_split one_syllable("ghggf", 40, noCounts), 1, 2, "ghggf à 40 px (repli)"
 
 -- (2) Autres exemples de l'issue : ghhg, jvIHhg, ghh.
 for notes in *{ "ghhg", "jvIHhg", "ghh" }
@@ -149,18 +180,17 @@ assert_split one_syllable("ghggf", 60, opts), 1, 2, "ghggf breakable à 60 px"
 
 -- (5b) L'option passe par l'API publique render_svg (2e valeur : lignes) et
 --      par gabc_engine.render (clé snake_case).
-gabc_source = "name: Test;\n%%\n(ghggf) Test (::)"
-_, default_lines = ex.render_svg gabc_source, 40, noCounts
-_, breakable_lines = ex.render_svg gabc_source, 40, opts
-assert #default_lines < #breakable_lines,
-  "render_svg : l'option ne change pas les coupures (#{#default_lines} vs #{#breakable_lines})"
+gabc_source = "name: Test;\n%%\n(g) A (ghggf) Test (::)"
+default_svg = ex.render_svg gabc_source, 60, noCounts
+breakable_svg = ex.render_svg gabc_source, 60, opts
+assert default_svg != breakable_svg, "render_svg : l'option ne change pas les coupures"
 require("gabc_env").set require("gabc_pure")
 Engine = require "gabc_engine"
 Engine.set_base_sizes 12, 18
 engine_source = "name: Test;\n%%\n(g) A (h) B (ghghghhhghghgh) Long (::)"
-engine_svg, engine_lines = Engine.render engine_source, 42, { unison_break_behavior: "breakable" }
-engine_default, engine_default_lines = Engine.render engine_source, 42
-assert engine_svg and engine_default and #engine_lines > #engine_default_lines,
+engine_svg = Engine.render engine_source, 100, { unison_break_behavior: "breakable" }
+engine_default = Engine.render engine_source, 100
+assert engine_svg and engine_default and engine_svg != engine_default,
   "gabc_engine : option non transmise"
 
 -- (6) \gresetunbreakablesyllablenotes : une syllabe de 12 notes ne se coupe
@@ -186,7 +216,8 @@ assert CL.isUnbreakableBefore(ctxt, score, 1), "initial=2 : borne 1 bloquée"
 assert not CL.isUnbreakableBefore(ctxt, score, 2), "initial=2 : borne 2 libre"
 
 -- (7) Cas réel : l'introït « Ad te levavi » à la largeur de la Kobo ne coupe
---     ni pressus ni syllabe, avec la police factice puis avec la mesure
+--     ni pressus ni syllabe, ne déborde pas, ne superpose ni notes ni paroles
+--     et garde toutes ses barres, avec la police factice puis avec la mesure
 --     FreeType réelle du moteur.
 f = assert io.open "test/fixtures/ad-te-levavi.gabc", "rb"
 source = f\read "*a"
@@ -200,5 +231,6 @@ for font in *{ nil, real }
   assert #score.lines > 3, "#{label} : une seule ligne ?"
   assert_no_pressus_cut score, label
   assert_no_count_cut score, label
+  assert_line_geometry score, label
 
 print "line_break_spec : ok"
