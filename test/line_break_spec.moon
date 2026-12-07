@@ -74,6 +74,9 @@ assert_no_pressus_cut = (score, label) ->
 -- la fin, 4 notes restent ensemble.
 assert_no_count_cut = (score, label, total = 10, initial = 4, final = 4) ->
   notations = score.notations
+  cuts = {}
+  for k in *boundaries score
+    cuts[k] = true
   starts = {}
   for k = 1, #notations
     starts[#starts + 1] = k if notations[k].firstOfParentheses
@@ -85,8 +88,9 @@ assert_no_count_cut = (score, label, total = 10, initial = 4, final = 4) ->
     before = 0
     for k = s, e - 1
       before += #(notations[k].notes or {})
+      continue unless cuts[k]
       next = notations[k + 1]
-      continue if notations[k].isDivider or next.isClef or next.firstOfParentheses
+      continue if notations[k].isDivider or next.isClef or next.isDivider or next.firstOfParentheses
       if count < total or before < initial or count - before < final
         error "#{label} : syllabe coupée après #{before}/#{count} notes (borne #{k})"
 
@@ -133,7 +137,7 @@ assert #default_lines < #breakable_lines,
 require("gabc_env").set require("gabc_pure")
 Engine = require "gabc_engine"
 Engine.set_base_sizes 12, 18
-engine_source = "name: Test;\n%%\n(g) A (h) B (g) C (ghggf) Test (::)"
+engine_source = "name: Test;\n%%\n(g) A (h) B (ghghghhhghghgh) Long (::)"
 engine_svg, engine_lines = Engine.render engine_source, 42, { unison_break_behavior: "breakable" }
 engine_default, engine_default_lines = Engine.render engine_source, 42
 assert engine_svg and engine_default and #engine_lines > #engine_default_lines,
@@ -153,8 +157,8 @@ for k = 1, #score.notations - 1
   blocked = count < 10 or before < 4 or count - before < 4
   assert CL.isUnbreakableBefore(ctxt, score, k) == blocked,
     "12 notes : borne #{k} (#{before}/#{count}) #{if blocked then 'doit être' else 'ne doit pas être'} bloquée"
--- Les valeurs sont paramétrables.
-score, ctxt = one_syllable "ghghghghghgh"
+-- Les valeurs sont paramétrables (notes séparées : une notation par note).
+score, ctxt = one_syllable "g h g h g h g h g h g h"
 ctxt.unbreakableSyllableNotes = 0
 ctxt.unbreakableInitialNotes = 2
 ctxt.unbreakableFinalNotes = 2

@@ -97,6 +97,12 @@ assert_no_count_cut = function(score, label, total, initial, final)
     final = 4
   end
   local notations = score.notations
+  local cuts = { }
+  local _list_0 = boundaries(score)
+  for _index_0 = 1, #_list_0 do
+    local k = _list_0[_index_0]
+    cuts[k] = true
+  end
   local starts = { }
   for k = 1, #notations do
     if notations[k].firstOfParentheses then
@@ -114,8 +120,12 @@ assert_no_count_cut = function(score, label, total, initial, final)
       local _continue_0 = false
       repeat
         before = before + #(notations[k].notes or { })
+        if not (cuts[k]) then
+          _continue_0 = true
+          break
+        end
         local next = notations[k + 1]
-        if notations[k].isDivider or next.isClef or next.firstOfParentheses then
+        if notations[k].isDivider or next.isClef or next.isDivider or next.firstOfParentheses then
           _continue_0 = true
           break
         end
@@ -193,7 +203,7 @@ assert(#default_lines < #breakable_lines, "render_svg : l'option ne change pas l
 require("gabc_env").set(require("gabc_pure"))
 local Engine = require("gabc_engine")
 Engine.set_base_sizes(12, 18)
-local engine_source = "name: Test;\n%%\n(g) A (h) B (g) C (ghggf) Test (::)"
+local engine_source = "name: Test;\n%%\n(g) A (h) B (ghghghhhghghgh) Long (::)"
 local engine_svg, engine_lines = Engine.render(engine_source, 42, {
   unison_break_behavior = "breakable"
 })
@@ -228,7 +238,7 @@ for k = 1, #score.notations - 1 do
     break
   end
 end
-score, ctxt = one_syllable("ghghghghghgh")
+score, ctxt = one_syllable("g h g h g h g h g h g h")
 ctxt.unbreakableSyllableNotes = 0
 ctxt.unbreakableInitialNotes = 2
 ctxt.unbreakableFinalNotes = 2
