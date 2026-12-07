@@ -91,6 +91,47 @@ Trois modules sans UI sont fournis à côté du visualiseur :
 | `gabc_norm` | `normalize_text(text)`, `text_key(normalized)`, `key_for(text)` | normalisation DO et clé sha1/16 hex (port de `lyrics.coffee`) |
 | `gabc_lookup` | `open(db_path)`, `handle\lookup(text, genre, prefs)`, `handle\lookup_responsory(text, prefs)`, `handle\versions!`, `handle\meta!`, `handle\close!` | recherche d'un chant par texte, ou d'un répons en parties |
 | `gabc_api` | `render_png(gabc, opts)`, `path_for(gabc, opts)`, `available()` | gravure PNG complète et cache disque |
+| `gabc_latin` | `hyphenate(word)`, `syllables(text)`, `consonantal_j(parts)`, `mark(syls, accents, prep)`, `segments(syls)` | syllabification latine (`la_VA`), accents, marquage accent/préparation |
+| `gabc_tones` | `psalm_verse(texte, ton, opts)`, `pointed_text(texte, ton)`, `parse_verse`, `resolve`, `fixed` | psalmodie générique : texte + ton → GABC, ou segments pointés |
+
+### Psalmodie générique (`gabc_latin`, `gabc_tones`)
+
+Ces deux modules sont purs : aucun `require` KOReader, aucune base de
+données, **aucune règle d'Office**. Rang, jour, heure, antienne appariée et
+choix d'une formule fixe restent des paramètres explicites de l'appelant.
+
+Décision d'affichage retenue : **jamais un psaume entièrement noté**. Le
+premier verset porte l'intonation et la formule du ton (une seule gravure),
+les versets suivants restent en texte ; `pointed_text` fournit en option les
+syllabes d'accent (à mettre en gras) et de préparation (en italique).
+
+```lua
+package.path = dir .. "/?.lua;" .. dir .. "/?/init.lua;" .. package.path
+local tones = require "gabc_tones"
+local gabc, err = tones.psalm_verse(texte_DO, "8G", { intone = true })
+-- opts : intone (défaut true, LU p. 112), difference (ex. "8e"),
+--        solemn (médiation ornée des cantiques, LU pp. 113, 213–218),
+--        mediant_alt (autre position du même ton)
+local segments = assert(tones.pointed_text(texte_DO, "8G"))
+-- segments[i] = { text = "...", role = "accent" | "prep" | nil }
+```
+
+`TONES` contient les tons 1–8, `per` (tonus peregrinus) et `in_dir`
+(tonus in directum), plus les variantes usuelles (`2*`, 3 antiquo,
+4 « another position », 6 alt, `per` alt, in directum romanus/monasticus/
+T.P./ad Horas) et les alias historiques (`1D`, `4E`, `8G`, `8e`, `P`…).
+Chaque ton et chaque terminaison porte son `source` : pages du
+*Liber Usualis* (pp. 112–117, 213–218, 124), identifiants GregoBase
+(18352–18366) et lignes du `g_tones` de jgabc. La différence `8e`, absente
+des tables de démonstration, est relevée sur l'antienne 14194.
+
+Sources du port : *Psalm Tone Tool* de Source & Summit, dépôt
+[bbloomf/jgabc](https://github.com/bbloomf/jgabc) (licence **Unlicense**,
+domaine public) — `psalmtone.js` (accents implicites, monosyllabes, mots
+hébreux, cadences à un ou deux accents, `addBoldItalic`), `gabc-latin-syllables.js`,
+`gabc-latin-accents.js`, `jquery.hypher.js` et `patterns/la-hypher.js`
+(modèle `la_VA`). Le texte DO garde ses accents : rien n'est deviné quand
+l'accent y est déjà marqué.
 
 ### Appel depuis un autre plugin
 
@@ -237,7 +278,10 @@ le CoffeeScript) donnent **497/497 clés retrouvées**. Le format est
 ### Tests
 
 `sh test/run.sh [spec...]` accepte un ou plusieurs noms de specs ; sans
-argument, il lance toutes les `test/*_spec.lua`. `test/response_spec.lua`
+argument, il lance toutes les `test/*_spec.lua`. Les specs ciblées de
+psalmodie sont `test/latin_spec.lua` (30 vecteurs Hypher `la_VA` relevés sur
+jgabc, 43 assertions) et `test/tones_spec.lua` (un verset réel par ton
+1–8 + peregrinus, 166 assertions, 27 GABC gravés sans erreur). `test/response_spec.lua`
 vérifie `lookup_responsory` sur `test/fixtures/response_mini.sqlite` (86 ko),
 miniature construite à partir de GABC et de textes DO réels (Noël « Qui natus
 es de María Vírgine », Complies « In manus tuas », répons ordinaire « Qui

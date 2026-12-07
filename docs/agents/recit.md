@@ -1,4 +1,4 @@
-# Officium cum cantu — éléments non notés (J1 + prototype J2)
+# Officium cum cantu — éléments non notés (J1 + prototype J2 + J3)
 
 Jalon d'étude : repérer, dans l'Office, tout ce qui est chanté mais que
 l'« Officium cum cantu » actuel laisse en texte, et donner la source mélodique
@@ -204,3 +204,62 @@ Le prototype ne choisit pas : il fournit les GABC pour A comme pour B, avec
   deviner quel ton est « courant » sans contexte d'heure + antienne.
 - Les accents DO (`†`, `*`, accents aigus) sont déjà dans le texte de
   `office_hours` : le prototype les consomme, il ne les invente pas.
+
+## J3 — tables complètes, syllabification, API de texte pointé
+
+Décision utilisateur appliquée : **jamais de psaume entièrement noté**. Un
+seul GABC par psaume porte l'intonation et la formule du ton (1er verset) ;
+les autres versets sont affichés en texte, avec en option les syllabes
+d'accent en gras et les préparatoires en italique.
+
+### Fait
+
+1. **Tables complètes** (`gabc_tones.moon`, `TONES`, 24 entrées avec alias)
+   : tons 1–8, `per`, `in_dir`, plus 2*, 3 antiquo, 4 « another position »,
+   6 alt, per alt et les quatre `in directum`. 39 terminaisons/différences
+   sont enregistrées avec leur `source` : LU pp. 112–117, 213–218, 124 ;
+   GregoBase 18352–18366 (id conservé sur chaque ton) ; jgabc `g_tones`
+   (lignes 101–241). Le cas manquant du J2 est traité : `8e` est relevé sur
+   l'antienne 14194 (GregoBase) et transposé de la cadence 8.G à 1 accent +
+   2 préparatoires, avec mention explicite de l'inférence dans sa `source`.
+   Les huit tons portent `solemn` (médiation des cantiques évangéliques,
+   LU pp. 213–218 ; intonation ornée des cantiques p. 113).
+2. **Syllabification latine** (`gabc_latin.moon`) : port du « Psalm Tone
+   Tool » de Source & Summit, [bbloomf/jgabc](https://github.com/bbloomf/jgabc),
+   URL vérifiée par `git ls-remote` (`ae42fa8`) et licence **Unlicense**
+   (`LICENSE`, domaine public), mis en cache une seule fois dans
+   `tmp/recit-src/jgabc`. Fichiers portés et cités en tête du module :
+   `jquery.hypher.js` + `patterns/la-hypher.js` (modèle `la_VA`, trie et
+   points impairs), `gabc-latin-syllables.js` (`removeAcuteAccents`,
+   `consonantalJ`), `gabc-latin-accents.js`, `psalmtone.js` (`getWords`,
+   `_getSyllables` l. 1203–1214, `addBoldItalic` l. 1257–1352,
+   `g_tones` l. 100–276). Les accents implicites (tous les deux syllabes),
+   les monosyllabes, les mots hébreux à voyelle unique dans les trois
+   dernières syllabes et les cadences à 1 ou 2 accents sont portés.
+3. **API** : `psalm_verse(texte, ton, opts)` garde `intone` et ajoute
+   `difference` et `solemn` ; `pointed_text(texte, ton) -> {text, role}`
+   marque les accents (`"accent"`) et les préparatoires (`"prep"`) de
+   chaque membre du verset ; `parse_verse` expose les syllabes, `flex_at` et
+   `med_at`. Aucune règle de rang/jour n'est inférée.
+4. **Specs ciblées** : `test/latin_spec.lua` **43/43** (dont 30 vecteurs
+   Hypher `la_VA` relevés sur le dépôt jgabc) ; `test/tones_spec.lua`
+   **166/166**, avec un verset réel par ton 1–8 et peregrinus comparé aux
+   pages LU et aux formules jgabc ; **27 GABC** (9 versets intonés, 9
+   versets suivants, tonus in directum, 8 formules fixes) gravés sans
+   erreur par `gabc_engine.render`. `test/cache_spec.lua` confirme 35
+   modules `.lua` + `.sha256` à jour.
+
+Commandes rejouables : `GABC_LUA=<luajit-ok> sh test/run.sh tones_spec.lua
+latin_spec.lua cache_spec.lua`.
+
+### Non fait (hors périmètre J3)
+
+- Intégration dans `breviarium.koplugin` : le choix de la formule selon
+  l'heure et le rang (`Deus in adjutorium`, `Benedicamus`) reste à faire
+  côté Office ; ici ces formules sont de simples clés de `fixed()`.
+- Gravure effective du premier verset dans un rendu d'Office, réglage
+  « texte pointé » et mise en forme gras/italique dans crengine.
+- Vérification des 30 différences sur des partitions imprimées
+  physiquement : les hauteurs viennent des GABC GregoBase et des formules
+  jgabc, les pages LU citées décrivent les cadences (1/2 accents,
+  préparatoires) mais les notes y sont en notation image.
