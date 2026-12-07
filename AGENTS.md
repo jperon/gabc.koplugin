@@ -16,7 +16,7 @@ mince (`gabc_main`, `gabc_viewer`, `gabc_settings`, `gabc_font`,
 tools/refresh-lua.sh                      # recompile .moon -> .lua + .lua.sha256
 GABC_LUA=<luajit> sh test/run.sh [spec…]  # specs ciblées (jamais la suite en boucle)
 GABC_LUA=<luajit> sh test/cli_smoke.sh    # preuve CLI hors KOReader
-python3 tools/finales.py                  # remesure les finales (base lue en ro)
+luajit dev-tools/differences.lua          # mesure les différences d'antiennes (base ro)
 ```
 
 `GABC_LUA` pointe vers un LuaJIT compatible quand l'ELF de l'émulateur ne
@@ -44,7 +44,7 @@ Lire le document associé avant de toucher au sujet :
 - `docs/agents/port.md` — décisions du port exsurge, corpus, oracle, pièges ;
 - `docs/agents/purity.md` — audit J1 des dépendances, contrat d'injection ;
 - `docs/agents/recit.md` — Office avec chant, formules fixes, API de psalmodie ;
-- `docs/agents/tone-finales.md` — mesure des finales, sources, seuil de 10 ;
+- `docs/agents/tone-finales.md` — mesure des différences, sources imprimées, absents ;
 - `docs/agents/elision.md`, `docs/agents/mode-annotation.md` — rendu.
 
 Les récits et mesures vont dans `docs/agents/`, jamais dans ce fichier ni dans
