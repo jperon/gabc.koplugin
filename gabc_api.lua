@@ -84,8 +84,31 @@ default_cache_dir = function()
     return "tmp/api-cache"
   end
 end
+local font_identity
+font_identity = function(text_font)
+  if text_font == nil then
+    return ""
+  end
+  if not (type(text_font) == "table") then
+    return tostring(text_font)
+  end
+  if text_font.key then
+    return tostring(text_font.key)
+  end
+  local parts = { }
+  for key, value in pairs(text_font) do
+    local kind = type(value)
+    if kind == "string" or kind == "number" or kind == "boolean" then
+      parts[#parts + 1] = tostring(key) .. "=" .. tostring(value)
+    elseif kind == "table" then
+      parts[#parts + 1] = tostring(key) .. "={" .. font_identity(value) .. "}"
+    end
+  end
+  table.sort(parts)
+  return table.concat(parts, ";")
+end
 local cache_name
-cache_name = function(gabc, width, note, text, nabc, mode, split, staff_color)
+cache_name = function(gabc, width, note, text, nabc, mode, split, staff_color, text_font)
   local digest = (env.get()).sha1(table.concat({
     gabc,
     tostring(width),
@@ -95,6 +118,7 @@ cache_name = function(gabc, width, note, text, nabc, mode, split, staff_color)
     tostring(mode or ""),
     split and "split" or "whole",
     color_key(staff_color),
+    font_identity(text_font),
     engine_version()
   }, "\0"))
   return digest .. ".png"
@@ -207,7 +231,7 @@ render_png = function(gabc, opts)
   local dir = opts.cache_dir or default_cache_dir()
   local split = opts.split_lines == true
   local color = staff_line_color(opts)
-  local path = dir .. "/" .. cache_name(gabc, width, note, text, nabc, opts.mode, split, color)
+  local path = dir .. "/" .. cache_name(gabc, width, note, text, nabc, opts.mode, split, color, opts.text_font)
   if split then
     local cached = read_split_cache(path, dir)
     if cached then
@@ -231,7 +255,8 @@ render_png = function(gabc, opts)
   engine.path = nil
   local svg, lines, engrave_error = engine.render(gabc, width, {
     mode = opts.mode,
-    staff_line_color = color
+    staff_line_color = color,
+    text_font = opts.text_font
   })
   if not (svg) then
     return nil, engine.readable_error(engrave_error)
@@ -313,7 +338,7 @@ local M = {
     end
     local dir = opts.cache_dir or default_cache_dir()
     local note, text, nabc = sizes(opts)
-    return dir .. "/" .. cache_name(gabc, math.floor(width), note, text, nabc, opts.mode, nil, staff_line_color(opts))
+    return dir .. "/" .. cache_name(gabc, math.floor(width), note, text, nabc, opts.mode, nil, staff_line_color(opts), opts.text_font)
   end
 }
 return M

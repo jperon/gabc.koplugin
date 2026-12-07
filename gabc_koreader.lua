@@ -36,8 +36,8 @@ local M = {
     end
     return nil
   end,
-  load_font = function()
-    return (require("gabc_font")).load()
+  load_font = function(text_font)
+    return (require("gabc_font")).load(text_font)
   end,
   font_sizes = function()
     local font = require("gabc_font")

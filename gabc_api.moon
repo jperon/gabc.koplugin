@@ -74,7 +74,24 @@ default_cache_dir = ->
   else
     "tmp/api-cache"
 
-cache_name = (gabc, width, note, text, nabc, mode, split, staff_color) ->
+-- Identité stable de la police de texte demandée, pour l'empreinte du cache :
+-- chaîne courte fournie par l'appelant (`key`), sinon sérialisation triée des
+-- champs simples (famille, chemin, index, visages).
+font_identity = (text_font) ->
+  return "" if text_font == nil
+  return tostring text_font unless type(text_font) == "table"
+  return tostring(text_font.key) if text_font.key
+  parts = {}
+  for key, value in pairs text_font
+    kind = type value
+    if kind == "string" or kind == "number" or kind == "boolean"
+      parts[#parts + 1] = tostring(key) .. "=" .. tostring value
+    elseif kind == "table"
+      parts[#parts + 1] = tostring(key) .. "={" .. font_identity(value) .. "}"
+  table.sort parts
+  table.concat parts, ";"
+
+cache_name = (gabc, width, note, text, nabc, mode, split, staff_color, text_font) ->
   digest = (env.get!).sha1 table.concat({
     gabc
     tostring width
@@ -84,6 +101,7 @@ cache_name = (gabc, width, note, text, nabc, mode, split, staff_color) ->
     tostring(mode or "")
     split and "split" or "whole"
     color_key(staff_color)
+    font_identity(text_font)
     engine_version!
   }, "\0")
   digest .. ".png"
@@ -170,7 +188,7 @@ render_png = (gabc, opts) ->
   dir = opts.cache_dir or default_cache_dir!
   split = opts.split_lines == true
   color = staff_line_color opts
-  path = dir .. "/" .. cache_name gabc, width, note, text, nabc, opts.mode, split, color
+  path = dir .. "/" .. cache_name gabc, width, note, text, nabc, opts.mode, split, color, opts.text_font
   if split
     cached = read_split_cache path, dir
     return cached if cached
@@ -188,6 +206,7 @@ render_png = (gabc, opts) ->
   svg, lines, engrave_error = engine.render gabc, width,
     mode: opts.mode
     staff_line_color: color
+    text_font: opts.text_font
   unless svg
     return nil, engine.readable_error engrave_error
   svg_w, svg_h = engine.parse_size svg
@@ -237,7 +256,7 @@ M = {
     dir = opts.cache_dir or default_cache_dir!
     note, text, nabc = sizes opts
     dir .. "/" .. cache_name(gabc, math.floor(width), note, text, nabc,
-      opts.mode, nil, staff_line_color(opts))
+      opts.mode, nil, staff_line_color(opts), opts.text_font)
 }
 
 M

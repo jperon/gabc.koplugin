@@ -77,8 +77,11 @@ local path, err = api.render_png(gabc_source, { width_px = 600 })
 dans `Trapper:dismissableRunInSubprocess(...)`. Le sous-processus doit recevoir
 `FONTDIR` (dossier KOReader contenant `urw/`). `opts` : `width_px`
 (obligatoire), `note_scale`, `text_scale`, `nabc_scale`, `text_size_px`,
-`cache_dir`, `split_lines`, `mode`, `staff_line_red` (booléen, défaut vrai) et
-`staff_line_color` (hex, défaut `#ff0000`). `text_size_px` demande une taille
+`cache_dir`, `split_lines`, `mode`, `staff_line_red` (booléen, défaut vrai),
+`staff_line_color` (hex, défaut `#ff0000`) et `text_font` (nom de famille, ou
+`{ family, faces = { Regular = { path, index }, … }, key }` : police du texte
+lyrique, gravée en tracés puisque MuPDF ignore les polices nommées d'un SVG).
+`text_size_px` demande une taille
 de texte lyrique en px écran (celle du texte courant de l'office) : les trois
 échelles sont multipliées par le même facteur pour l'atteindre, sans changer
 le rapport notes/texte. Sans `split_lines`, une image pour
@@ -86,8 +89,8 @@ tout le score ; avec `split_lines = true`, une liste ordonnée d'images, une par
 système. Le PNG est en niveaux de gris sur fond blanc quand les lignes sont
 noires, en RGB(A) sinon (le rouge des lignes doit survivre à la
 rastérisation) ; il est nommé d'après
-`sha1(gabc, largeur, échelles, mode, découpe, couleur des lignes, version du
-moteur)` : un second appel identique ne regrave rien.
+`sha1(gabc, largeur, échelles, mode, découpe, couleur des lignes, police du
+texte, version du moteur)` : un second appel identique ne regrave rien.
 
 `gabc_lookup.open` lit la base en **lecture seule** (`meta.schema_version = 1`,
 tables `chants`, `texts`, `matches`, `segments`, `response_parts`,
