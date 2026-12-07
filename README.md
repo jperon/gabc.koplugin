@@ -296,7 +296,9 @@ le CoffeeScript) donnent **497/497 clés retrouvées**. Le format est
 argument, il lance toutes les `test/*_spec.lua`. Les specs ciblées de
 psalmodie sont `test/latin_spec.lua` (30 vecteurs Hypher `la_VA` relevés sur
 jgabc, 43 assertions), `test/tones_spec.lua` (un verset réel par ton
-1–8 + peregrinus, 166 assertions, 27 GABC gravés sans erreur) et
+1–8 + peregrinus, 182 assertions, dont les balises `<b>`/`<i>` du verset noté
+aux mêmes syllabes que `pointed_text` et leur passage jusqu'au SVG, 29 GABC
+gravés sans erreur) et
 `test/pointing_spec.lua` (34 versets réels dont les huit du Ps. 109, le Gloria
 Patri et le Magnificat, au moins trois par ton 1–8 et peregrinus : 862 segments
 comparés **exactement** — texte et rôle — aux vecteurs de

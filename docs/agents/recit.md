@@ -300,3 +300,25 @@ exécutant `psalmtone.js` sous Node (harnais `tmp/pointage-oracle/`). Résultat
 produit une sortie **octet pour octet identique** sur ces 34 versets avant et
 après le correctif ; `latin_spec` 43/43, `tones_spec` 166/166, `cache_spec`
 35 modules `.lua`/`.sha256` à jour.
+
+### Correctif J5 — gras/italique dans le premier verset noté (2026-12-07)
+
+Dans le verset gravé par `psalm_verse`, les syllabes d'accent et de
+préparation sortaient en romain. `pointed_text` calculait bien les rôles,
+mais `psalm_verse` construisait le GABC avec le texte brut des syllabes :
+jgabc, lui, entoure la syllabe de `<b>`/`</b>` (accent) ou `<i>`/`</i>`
+(préparation) avant la note (`addBoldItalic`, `psalmtone.js` l. 1257–1352,
+formats de `bi_formats.gabc` l. 50–52 ; `formatPsalmSyllable` l. 672–675).
+La cause était donc dans `gabc_tones.psalm_verse`, pas dans le moteur : le
+parseur exsurge accepte `<b>`/`<i>` dans les paroles et `drawing.moon` les
+traduit en `font-weight: bold` / `font-style: italic` dans le SVG.
+
+Fait : `mark_roles` (gabc_tones.moon) est désormais l'unique calcul des
+rôles, appelé par `pointed_text` et par `psalm_verse` ; le GABC du verset
+noté porte les mêmes balises, aux mêmes syllabes. Aucune note ne bouge
+(positions `translate(x,0)` identiques avec et sans balises, à la police
+factice comme avec la police FreeType réelle). `test/tones_spec.lua` passe à
+**182/182** : comparaison balise par balise aux rôles de `pointed_text` pour
+les neuf versets de la table, cas 8G « Dixit Dóminus… », présence de
+`font-weight: bold` et `font-style: italic` dans le SVG, alignement inchangé.
+PNG de contrôle : `tmp/intgras-avant.png`, `tmp/intgras-apres.png` (700×77).
