@@ -185,6 +185,20 @@ for key, value in pairs(noCounts) do
   opts[key] = value
 end
 assert_split(one_syllable("ghggf", 60, opts), 1, 2, "ghggf breakable à 60 px")
+local gabc_source = "name: Test;\n%%\n(ghggf) Test (::)"
+local _, default_lines = ex.render_svg(gabc_source, 40, noCounts)
+local breakable_lines
+_, breakable_lines = ex.render_svg(gabc_source, 40, opts)
+assert(#default_lines < #breakable_lines, "render_svg : l'option ne change pas les coupures (" .. tostring(#default_lines) .. " vs " .. tostring(#breakable_lines) .. ")")
+require("gabc_env").set(require("gabc_pure"))
+local Engine = require("gabc_engine")
+Engine.set_base_sizes(12, 18)
+local engine_source = "name: Test;\n%%\n(g) A (h) B (g) C (ghggf) Test (::)"
+local engine_svg, engine_lines = Engine.render(engine_source, 42, {
+  unison_break_behavior = "breakable"
+})
+local engine_default, engine_default_lines = Engine.render(engine_source, 42)
+assert(engine_svg and engine_default and #engine_lines > #engine_default_lines, "gabc_engine : option non transmise")
 score, ctxt = one_syllable("ghghghghghgh")
 local before = 0
 for k = 1, #score.notations - 1 do

@@ -123,6 +123,22 @@ for key, value in pairs noCounts
   opts[key] = value
 assert_split one_syllable("ghggf", 60, opts), 1, 2, "ghggf breakable à 60 px"
 
+-- (5b) L'option passe par l'API publique render_svg (2e valeur : lignes) et
+--      par gabc_engine.render (clé snake_case).
+gabc_source = "name: Test;\n%%\n(ghggf) Test (::)"
+_, default_lines = ex.render_svg gabc_source, 40, noCounts
+_, breakable_lines = ex.render_svg gabc_source, 40, opts
+assert #default_lines < #breakable_lines,
+  "render_svg : l'option ne change pas les coupures (#{#default_lines} vs #{#breakable_lines})"
+require("gabc_env").set require("gabc_pure")
+Engine = require "gabc_engine"
+Engine.set_base_sizes 12, 18
+engine_source = "name: Test;\n%%\n(g) A (h) B (g) C (ghggf) Test (::)"
+engine_svg, engine_lines = Engine.render engine_source, 42, { unison_break_behavior: "breakable" }
+engine_default, engine_default_lines = Engine.render engine_source, 42
+assert engine_svg and engine_default and #engine_lines > #engine_default_lines,
+  "gabc_engine : option non transmise"
+
 -- (6) \gresetunbreakablesyllablenotes : une syllabe de 12 notes ne se coupe
 --     qu'entre la 4e et la 9e note.
 score, ctxt = one_syllable "ghghghghghgh"
