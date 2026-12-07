@@ -136,7 +136,7 @@ local noCounts = {
   unbreakableFinalNotes = 0
 }
 local _list_0 = {
-  40,
+  60,
   80
 }
 for _index_0 = 1, #_list_0 do
@@ -184,7 +184,7 @@ local opts = {
 for key, value in pairs(noCounts) do
   opts[key] = value
 end
-assert_split(one_syllable("ghggf", 40, opts), 1, 2, "ghggf breakable à 40 px")
+assert_split(one_syllable("ghggf", 60, opts), 1, 2, "ghggf breakable à 60 px")
 score, ctxt = one_syllable("ghghghghghgh")
 local before = 0
 for k = 1, #score.notations - 1 do

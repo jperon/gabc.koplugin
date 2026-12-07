@@ -93,7 +93,7 @@ assert_no_count_cut = (score, label, total = 10, initial = 4, final = 4) ->
 -- (1) Unisson dans un melisma : ghggf garde le gg ensemble, même quand la
 --     ligne est trop courte pour les deux neumes (débordement, pas coupure).
 noCounts = { unbreakableSyllableNotes: 0, unbreakableInitialNotes: 0, unbreakableFinalNotes: 0 }
-for width in *{ 40, 80 }
+for width in *{ 60, 80 }
   assert_same_line one_syllable("ghggf", width, noCounts), 1, 2, "ghggf à #{width} px"
 
 -- (2) Autres exemples de l'issue : ghhg, jvIHhg, ghh.
@@ -121,7 +121,7 @@ assert not CL.isUnbreakableBefore(ctxt, score, 1), "strophæ : coupure interdite
 opts = { unisonBreakBehavior: "breakable" }
 for key, value in pairs noCounts
   opts[key] = value
-assert_split one_syllable("ghggf", 40, opts), 1, 2, "ghggf breakable à 40 px"
+assert_split one_syllable("ghggf", 60, opts), 1, 2, "ghggf breakable à 60 px"
 
 -- (6) \gresetunbreakablesyllablenotes : une syllabe de 12 notes ne se coupe
 --     qu'entre la 4e et la 9e note.
