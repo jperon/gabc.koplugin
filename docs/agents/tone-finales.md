@@ -178,3 +178,38 @@ renvoie nil et `psalm_verse` garde la formule de la table, sans invention.
 Les modes 3 et 5 restent donc à 0 dans cette mesure : leur EUOUAE est notée
 dans une autre clef que le ton, et l'écart de hauteur n'est pas une octave.
 
+## Tonus III : forme romaine (dominante do) et variante monastique (si)
+
+La table du 3e ton mélangeait deux transcriptions : les lettres de jgabc
+`g_tones['3.']` (clef **c4**) étaient posées sous une clef **c3**, et le ténor
+était fixé à `i` alors que jgabc tire le ténor du jeton ouvert `jr`, soit `j`.
+Sous c3, le même `i` vaut ré au lieu de si ; sous c4 et avec `j`, on obtient
+la forme romaine : intonation `g hj` = sol-la-do, ténor do, médiante
+`g hj jr 'k jr jr 'ih j.` (LU p. 114 ; GregoBase 18356 pour comparaison).
+
+- `TONES["3"]` : forme romaine par défaut, clef c4, ténor `j`, différence
+  par défaut `a` (3a est la plus fréquente), `alt: "3m"`.
+- `TONES["3m"]` : variante monastique à dominante si, clef c4, ténor `i`,
+  intonation `g hi`, d'après jgabc `g_tones['3. antiquo']`. L'Office romain
+  ne l'emploie qu'aux Matines de Noël (Antiphonale de Noël) : breviarium doit
+  passer explicitement le nom `3m` (par ex. `psalm_verse(texte, "3m")`) pour
+  ce cas ; aucune sélection liturgique n'est faite ici.
+- Les terminaisons `a2` et `g` de jgabc (`jr ji hi…`) portent un `i` en trop :
+  les EUOUAE des antiennes 3a2/3g donnent do la si la sol la / do la si la sol,
+  soit `jr h i 'h gr gh..` / `jr h i 'h gr g.`. Avec la correction, les 25
+  antiennes annotées 3a/3b/3a2/3g de `gregobase-office.sqlite` sont toutes
+  appariées et leur terminaison exacte est reproduite ; les formes de jgabc
+  n'en reproduisent que 19.
+
+Mesure sur `gregobase-office.sqlite`, chants de mode 3 portant un EUOUAE
+(210), avec `alt: "3m"` :
+
+| état | difference_of | euouae_termination exacte |
+| :--- | ---: | ---: |
+| avant (clef c3, ténor i, a2/g de jgabc) | 188 | **0** |
+| après (clef c4, ténor j, a2/g corrigés, alt 3m) | 182 | **173** |
+
+Le mode 5, lui, était déjà couvert par `euouae_termination` (119 EUOUAE,
+113 exactes, inchangé) : le 0 du tableau précédent pour les modes 3 et 5
+venait de la comparaison du verset fixe, pas de l'appariement EUOUAE.
+
