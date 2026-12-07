@@ -160,6 +160,15 @@ portés. `updateMappingsFromSource` et la sérialisation ne sont pas portés
   minuscules décalées par rapport à la mesure FreeType. `gabc_engine` recopie
   donc `font-size` et `font-family` de chaque classe CSS sur les éléments
   `<text>` (`inline_text_styles`) ; le SVG de l'oracle n'est pas modifié.
+- **Couleur des lignes de portée.** Extension locale : `render_svg` accepte
+  `staff_line_color`, appliqué à `ctxt.staffLineColor` (lignes de portée et
+  supplémentaires seulement ; neumes, clés et texte gardent
+  `neumeLineColor`). Le défaut du contexte reste `#000`, donc sans option le
+  SVG de l'oracle est inchangé. En rastérisation MuPDF (8 bpp gris,
+  `setColorRendering false`), `#ff0000` devient un gris moyen (noyau mesuré
+  ≈ 154–213 sur fond blanc, jamais noir) : la ligne reste visible sur une
+  liseuse N&B, plus claire que les notes noires. `gabc_api` nomme le PNG avec
+  la couleur effective dans l'empreinte.
 - **NABC.** `gabc_engine.render` lit l'en-tête `nabc-lines` et passe
   `nabcFont = "gregall"` à `render_svg` : exsurge ne dessine le NABC que si une
   police est fournie, et le GABC ne nomme pas la sienne (Gregorio la choisit

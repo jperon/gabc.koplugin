@@ -130,6 +130,7 @@ end
 
 local settings_texts = {
     "Sizes…", "Reset sizes", "Rotate 90°", "Show position bar",
+    "Red staff lines", "Staff line color",
 }
 local root = {}
 Gabc:addToMainMenu(root)
@@ -234,6 +235,29 @@ assert(plugin_items["Show position bar"].checked_func() == false,
 assert(last_event() == "visual", "the footer only needs a repaint")
 plugin_items["Show position bar"].callback()
 assert(saved[Settings.FOOTER_KEY] == true, "the menu did not restore the footer")
+
+-- Lignes de portée : rouges par défaut, couleur réglable ; tout changement
+-- demande une nouvelle gravure.
+assert(plugin_items["Red staff lines"].checked_func() == true,
+    "staff lines must default to red")
+plugin_items["Red staff lines"].callback()
+assert(saved[Settings.STAFF_RED_KEY] == false,
+    "the menu did not disable red staff lines")
+assert(plugin_items["Red staff lines"].checked_func() == false,
+    "the staff-line checkbox did not follow the setting")
+assert(Settings.staff_line_color() == "#000000",
+    "a disabled staff-line red must pass black to the engine")
+assert(last_event() == "layout", "the staff-line colour must re-engrave")
+plugin_items["Red staff lines"].callback()
+assert(saved[Settings.STAFF_RED_KEY] == true, "the menu did not restore red staff lines")
+
+local colors = plugin_items["Staff line color"].sub_item_table_func()
+assert(#colors == 5 and colors[1].checked_func(),
+    "the colour submenu must offer the presets plus a custom entry")
+colors[2].callback()
+assert(saved[Settings.STAFF_COLOR_KEY] == "#8b0000", "the colour preset was not saved")
+assert(last_event() == "layout", "the staff-line colour must re-engrave")
+Settings.save_staff_line_color(Settings.DEFAULT_STAFF_COLOR)
 
 Settings.save(Settings.NOTE_KEY, 150)
 plugin_items["Reset sizes"].callback()

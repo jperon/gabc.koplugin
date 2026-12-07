@@ -30,6 +30,10 @@ TEXT_KEY = "gabc_text_scale"
 NABC_KEY = "gabc_nabc_scale"
 ROTATION_KEY = "gabc_rotation"
 FOOTER_KEY = "gabc_footer_visible"
+STAFF_RED_KEY = "gabc_staff_lines_red"
+STAFF_COLOR_KEY = "gabc_staff_line_color"
+-- Rouge des rubriques du bréviaire (CSS `red` de son office).
+DEFAULT_STAFF_COLOR = "#ff0000"
 MIN_NOTE = 10
 MAX_NOTE = 400
 MIN_TEXT = 10
@@ -90,6 +94,42 @@ save_footer_visible = (visible) ->
   G_reader_settings\saveSetting FOOTER_KEY, value
   G_reader_settings\flush!
   value
+
+-- Lignes de portée : rouges par défaut, noires seulement sur un false explicite.
+get_staff_lines_red = -> G_reader_settings\readSetting(STAFF_RED_KEY) ~= false
+
+save_staff_lines_red = (enabled) ->
+  value = enabled ~= false
+  G_reader_settings\saveSetting STAFF_RED_KEY, value
+  G_reader_settings\flush!
+  value
+
+normalize_color = (value) ->
+  return nil unless type(value) == "string"
+  hex = value\match "^#?(%x%x%x%x%x%x)$"
+  hex and "#" .. hex\lower!
+
+get_staff_line_color = ->
+  normalize_color(G_reader_settings\readSetting(STAFF_COLOR_KEY)) or DEFAULT_STAFF_COLOR
+
+save_staff_line_color = (color) ->
+  value = normalize_color(color) or DEFAULT_STAFF_COLOR
+  G_reader_settings\saveSetting STAFF_COLOR_KEY, value
+  G_reader_settings\flush!
+  value
+
+-- Couleur effective transmise au moteur : noir quand l'option est décochée.
+staff_line_color = ->
+  if get_staff_lines_red! then get_staff_line_color! else "#000000"
+
+-- Tons proposés : le rouge du bréviaire, puis des rouges plus sombres qui
+-- restent contrastés une fois convertis en niveaux de gris sur une liseuse N&B.
+COLOR_CHOICES = {
+  {label: "Breviary red", color: DEFAULT_STAFF_COLOR}
+  {label: "Dark red", color: "#8b0000"}
+  {label: "Sepia", color: "#704214"}
+  {label: "Black", color: "#000000"}
+}
 
 local ^  -- M est référencé par ses propres méthodes déclarées plus bas
 
@@ -281,6 +321,7 @@ SettingsDialog = with FocusManager\extend
 
 M = {
   :NOTE_KEY, :TEXT_KEY, :NABC_KEY, :ROTATION_KEY, :FOOTER_KEY, :STEP, :DEFAULT
+  :STAFF_RED_KEY, :STAFF_COLOR_KEY, :DEFAULT_STAFF_COLOR
   :MIN_NOTE, :MAX_NOTE, :MIN_TEXT, :MAX_TEXT
   :MIN_NABC, :MAX_NABC, :NABC_STEP
 
@@ -306,6 +347,12 @@ M = {
 
   get_footer_visible: get_footer_visible
   save_footer_visible: save_footer_visible
+
+  get_staff_lines_red: get_staff_lines_red
+  save_staff_lines_red: save_staff_lines_red
+  get_staff_line_color: get_staff_line_color
+  save_staff_line_color: save_staff_line_color
+  staff_line_color: staff_line_color
 
   save: (key, value) ->
     value = clamp key, value
@@ -357,6 +404,49 @@ M = {
     UIManager\show dialog
     dialog
 
+  -- Sous-menu de la couleur : tons proposés puis saisie hexadécimale.
+  color_menu_items: (on_change) ->
+    make = (choice) ->
+      {
+        text: _(choice.label)
+        radio: true
+        checked_func: -> M.get_staff_line_color! == choice.color
+        callback: ->
+          M.save_staff_line_color choice.color
+          on_change "layout" if on_change
+      }
+    items = {}
+    for choice in *COLOR_CHOICES
+      items[#items + 1] = make choice
+    items[#items + 1] = {
+      text: _("Custom hex…")
+      callback: -> M.show_color_dialog on_change
+    }
+    items
+
+  show_color_dialog: (on_change) ->
+    InputDialog = require "ui/widget/inputdialog"
+    dialog = nil
+    apply = ->
+      color = M.save_staff_line_color(dialog\getInputText!)
+      UIManager\close dialog
+      on_change "layout" if on_change
+      color
+    dialog = InputDialog\new {
+      title: _("Staff line color")
+      input: M.get_staff_line_color!
+      description: _("Hex colour (6 digits), e.g. #ff0000")
+      buttons: {
+        {
+          {text: _("Cancel"), callback: -> UIManager\close dialog}
+          {text: _("Apply"), is_enter_default: true, callback: apply}
+        }
+      }
+    }
+    UIManager\show dialog
+    dialog\onShowKeyboard!
+    dialog
+
   -- Shared menu items for the plugin's main-menu entry and the viewer's GABC
   -- tab. `on_change(reason)` is "layout" when the engraved page must be
   -- rebuilt, "visual" for the footer only. `rotate_ctx` only supplies an
@@ -373,6 +463,17 @@ M = {
         text: _("Reset sizes")
         callback: -> M.reset_sizes on_change
       }
+    }
+    table.insert items, {
+      text: _("Red staff lines")
+      checked_func: -> M.get_staff_lines_red!
+      callback: ->
+        M.save_staff_lines_red(not M.get_staff_lines_red!)
+        on_change "layout" if on_change
+    }
+    table.insert items, {
+      text: _("Staff line color")
+      sub_item_table_func: -> M.color_menu_items on_change
     }
     table.insert items, {
       text: _("Rotate 90°")

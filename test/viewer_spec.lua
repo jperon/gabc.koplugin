@@ -400,6 +400,9 @@ local settings_stub = {
   save_footer_visible = function(visible)
     values.gabc_footer_visible = visible
   end,
+  staff_line_color = function()
+    return "#ff0000"
+  end,
   show_dialog = function(on_apply)
     values.gabc_note_scale = 120
     values.gabc_text_scale = 90

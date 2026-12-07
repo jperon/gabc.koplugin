@@ -2,6 +2,9 @@ local env = require("gabc_env")
 local NOTE_KEY = "gabc_note_scale"
 local TEXT_KEY = "gabc_text_scale"
 local NABC_KEY = "gabc_nabc_scale"
+local STAFF_RED_KEY = "gabc_staff_lines_red"
+local STAFF_COLOR_KEY = "gabc_staff_line_color"
+local DEFAULT_STAFF_COLOR = "#ff0000"
 local engine_version
 engine_version = function()
   local ok, engine = pcall(require, "gabc_engine")
@@ -35,6 +38,35 @@ setting_factor = function(key, lo, hi)
   number = math.max(lo, math.min(hi, number))
   return number / 100
 end
+local setting_value
+setting_value = function(key)
+  local ok, read = pcall((env.get()).read_setting, key)
+  if not (ok) then
+    return nil
+  end
+  return read
+end
+local normalize_color
+normalize_color = function(value)
+  if not (type(value) == "string") then
+    return nil
+  end
+  local hex = value:match("^#?(%x%x%x%x%x%x)$")
+  return hex and "#" .. hex:lower()
+end
+local staff_line_color
+staff_line_color = function(opts)
+  opts = opts or { }
+  local red = opts.staff_line_red
+  if red == nil then
+    red = setting_value(STAFF_RED_KEY)
+  end
+  if red == false then
+    return "#000000"
+  end
+  local color = normalize_color(opts.staff_line_color) or normalize_color(setting_value(STAFF_COLOR_KEY))
+  return color or DEFAULT_STAFF_COLOR
+end
 local default_cache_dir
 default_cache_dir = function()
   local ok, dir = pcall((env.get()).data_dir)
@@ -45,7 +77,7 @@ default_cache_dir = function()
   end
 end
 local cache_name
-cache_name = function(gabc, width, note, text, nabc, mode, split)
+cache_name = function(gabc, width, note, text, nabc, mode, split, staff_color)
   local digest = (env.get()).sha1(table.concat({
     gabc,
     tostring(width),
@@ -54,6 +86,7 @@ cache_name = function(gabc, width, note, text, nabc, mode, split)
     tostring(nabc),
     tostring(mode or ""),
     split and "split" or "whole",
+    tostring(staff_color or ""),
     engine_version()
   }, "\0"))
   return digest .. ".png"
@@ -149,7 +182,8 @@ render_png = function(gabc, opts)
   local nabc = opts.nabc_scale or setting_factor(NABC_KEY, 50, 200)
   local dir = opts.cache_dir or default_cache_dir()
   local split = opts.split_lines == true
-  local path = dir .. "/" .. cache_name(gabc, width, note, text, nabc, opts.mode, split)
+  local color = staff_line_color(opts)
+  local path = dir .. "/" .. cache_name(gabc, width, note, text, nabc, opts.mode, split, color)
   if split then
     local cached = read_split_cache(path, dir)
     if cached then
@@ -172,7 +206,8 @@ render_png = function(gabc, opts)
   engine.set_sizes(note, text, nabc)
   engine.path = nil
   local svg, lines, engrave_error = engine.render(gabc, width, {
-    mode = opts.mode
+    mode = opts.mode,
+    staff_line_color = color
   })
   if not (svg) then
     return nil, engine.readable_error(engrave_error)
@@ -227,6 +262,9 @@ local M = {
   NOTE_KEY = NOTE_KEY,
   TEXT_KEY = TEXT_KEY,
   NABC_KEY = NABC_KEY,
+  STAFF_RED_KEY = STAFF_RED_KEY,
+  STAFF_COLOR_KEY = STAFF_COLOR_KEY,
+  DEFAULT_STAFF_COLOR = DEFAULT_STAFF_COLOR,
   available = function()
     local ok, engine = pcall(require, "gabc_engine")
     if not (ok) then
@@ -249,7 +287,7 @@ local M = {
       return nil, "width_px est obligatoire"
     end
     local dir = opts.cache_dir or default_cache_dir()
-    return dir .. "/" .. cache_name(gabc, math.floor(width), opts.note_scale or setting_factor(NOTE_KEY, 10, 400), opts.text_scale or setting_factor(TEXT_KEY, 10, 300), opts.nabc_scale or setting_factor(NABC_KEY, 50, 200), opts.mode)
+    return dir .. "/" .. cache_name(gabc, math.floor(width), opts.note_scale or setting_factor(NOTE_KEY, 10, 400), opts.text_scale or setting_factor(TEXT_KEY, 10, 300), opts.nabc_scale or setting_factor(NABC_KEY, 50, 200), opts.mode, nil, staff_line_color(opts))
   end
 }
 return M
