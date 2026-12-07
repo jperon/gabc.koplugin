@@ -64,7 +64,7 @@ local path, err = api.render_png(gabc_source, { width_px = 600 })
 | module | API | rôle |
 | --- | --- | --- |
 | `gabc_norm` | `normalize_text(text)`, `text_key(normalized)`, `key_for(text)` | normalisation DO et clé sha1/16 hex |
-| `gabc_lookup` | `open(db_path)`, `handle\lookup(text, genre, prefs, context)`, `handle\lookup_responsory(text, prefs, context)`, `handle\versions!`, `handle\meta!`, `handle\close!` | recherche par texte, répons en parties |
+| `gabc_lookup` | `open(db_path)`, `handle\lookup(text, genre, prefs, context)`, `handle\lookup_responsory(text, prefs, context)`, `handle\list_invitatorium_tones(mode, opts)`, `handle\lookup_invitatorium(chant_id_or_criteria)`, `handle\lookup_invitatorium_reprise(text, opts)`, `handle\versions!`, `handle\meta!`, `handle\close!` | recherche par texte, répons en parties, tons d'invitatoire |
 | `gabc_api` | `render_png(gabc, opts)`, `path_for(gabc, opts)`, `available()` | gravure PNG et cache disque |
 | `gabc_latin` | `hyphenate`, `syllables`, `consonantal_j`, `add_implicit_accents`, `mark`, `segments` | syllabification latine et accents |
 | `gabc_tones` | `psalm_verse(texte, ton, opts)`, `pointed_text(texte, ton)`, `parse_verse`, `resolve`, `fixed`, `TONES` | psalmodie générique, texte + ton → GABC |
@@ -85,8 +85,16 @@ dans `prefs`, puis `proofread=1`, puis le plus petit `id`. Le quatrième
 argument `context` est un ensemble de conditions vraies fourni par l'appelant
 (`{dominica = true}`) : avec `match_conditions`, le rang d'usage précède les
 autres critères. `lookup_responsory` rend les parties chantables d'un répons
-(`corpus`, `versus`, `repetitio`, `gloria`) d'un même chant. Aucune règle
-d'Office n'est inférée par ces modules.
+(`corpus`, `versus`, `repetitio`, `gloria`) d'un même chant. Les trois
+fonctions d'invitatoire lisent les tables additionnelles en lecture seule :
+`list_invitatorium_tones(mode, opts)` filtre par mode et, dans `opts`, par
+`label`/`difference` et `prefs` (versions ordonnées) ; `lookup_invitatorium`
+rend les segments ordonnés d'un ton (`idx` 0–4 strophes, 5 Gloria, 6 Sicut),
+avec ses métadonnées dans `tone` ; `lookup_invitatorium_reprise(text, opts)`
+rend la reprise partielle d'une antienne (`opts.chant_id` départage les
+textes identiques). Aucune règle d'Office n'est inférée : le choix du ton
+selon l'antienne du jour appartient à l'appelant. Sans ces tables (base v1),
+elles rendent vide sans erreur.
 
 ### Psalmodie
 
@@ -156,10 +164,11 @@ Specs notables : `norm_spec` (497/497 clés), `latin_spec` (43/43),
 `tones_spec` (182/182, dont les balises `<b>`/`<i>` du verset noté aux mêmes
 syllabes que `pointed_text` et leur passage jusqu'au SVG, 29 GABC gravés),
 `pointing_spec` (34 versets jgabc, 862 segments, 1 831 assertions),
-`finales_spec` (74 paires mesurées, 25 GABC gravés), `svg_spec` (113 SVG de
-référence identiques), `viewer_spec`, `cache_spec` (tous les `.lua`/`.sha256`
-à jour). `test/run.sh` accepte des noms de specs ; utiliser `nice` et
-`timeout`. Décisions de portage et pièges : `docs/agents/port.md`.
+`finales_spec` (74 paires mesurées, 25 GABC gravés), `invitatorium_spec`
+(tons, segments et reprises sur la base d'export, repli v1), `svg_spec` (113
+SVG de référence identiques), `viewer_spec`, `cache_spec` (tous les
+`.lua`/`.sha256` à jour). `test/run.sh` accepte des noms de specs ; utiliser
+`nice` et `timeout`. Décisions de portage et pièges : `docs/agents/port.md`.
 
 ## Licence
 

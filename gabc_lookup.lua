@@ -30,6 +30,33 @@ ORDER BY sm.chant_id, sm.idx
 local VERSIONS = "SELECT version, count(*) AS n FROM chants GROUP BY version ORDER BY version"
 local CANONICAL_GLORIA = "gloria patri et filio et spiritui sancto"
 local META = "SELECT key, value FROM meta"
+local TONES = [[SELECT chant_id, mode, label, version, source_book, source_page, note
+FROM invitatorium_tones
+ORDER BY label, version, chant_id
+]]
+local TONES_BY_MODE = [[SELECT chant_id, mode, label, version, source_book, source_page, note
+FROM invitatorium_tones
+WHERE mode = ?
+ORDER BY label, version, chant_id
+]]
+local TONE_BY_ID = [[SELECT chant_id, mode, label, version, source_book, source_page, note
+FROM invitatorium_tones
+WHERE chant_id = ?
+]]
+local TONE_SEGMENTS = [[SELECT s.idx, s.kind, s.key, st.text, s.gabc
+FROM segments s
+JOIN invitatorium_tones it ON it.chant_id = s.chant_id
+LEFT JOIN segment_texts st ON st.key = s.key
+WHERE s.chant_id = ?
+ORDER BY s.idx
+]]
+local REPRISE = [[SELECT sm.key, sm.chant_id, s.gabc, st.text
+FROM segment_matches sm
+JOIN segments s ON s.chant_id = sm.chant_id AND s.idx = sm.idx
+JOIN segment_texts st ON st.key = sm.key
+WHERE sm.key = ? AND st.genre = 'invitatorium_repetitio'
+ORDER BY sm.chant_id, sm.idx
+]]
 local rows_of
 rows_of = function(stmt, bind)
   stmt:reset()
@@ -117,6 +144,33 @@ better = function(a, b)
     end
   end
   return false
+end
+local pref_rank
+pref_rank = function(version, prefs)
+  if not (prefs) then
+    return math.huge
+  end
+  for i, pref in ipairs(prefs) do
+    if version == pref then
+      return i
+    end
+  end
+  return math.huge
+end
+local tone_of
+tone_of = function(row)
+  if not (row) then
+    return nil
+  end
+  return {
+    chant_id = tonumber(row[1]),
+    mode = row[2],
+    label = row[3],
+    version = row[4],
+    source_book = row[5],
+    source_page = row[6],
+    note = row[7]
+  }
 end
 local raw_parts
 raw_parts = function(text)
@@ -304,6 +358,22 @@ M.open = function(db_path)
       parts_stmt = nil
     end
   end
+  local optional
+  optional = function(sql)
+    local stmt
+    ok, stmt = pcall(function()
+      return db:prepare(sql)
+    end)
+    if not (ok) then
+      return nil
+    end
+    return stmt
+  end
+  local tones_stmt = optional(TONES)
+  local tones_mode_stmt = optional(TONES_BY_MODE)
+  local tone_stmt = optional(TONE_BY_ID)
+  local tone_segments_stmt = optional(TONE_SEGMENTS)
+  local reprise_stmt = optional(REPRISE)
   local handle = {
     lookup = function(self, text, genre, prefs, context)
       local key = text_key(normalize_text(text))
@@ -431,6 +501,143 @@ M.open = function(db_path)
       end
       return out
     end,
+    list_invitatorium_tones = function(self, mode, opts)
+      if type(mode) == "table" then
+        opts = mode
+        mode = opts.mode
+      end
+      local stmt = mode ~= nil and tones_mode_stmt or tones_stmt
+      if not (stmt) then
+        stmt = tones_stmt
+      end
+      if not (stmt) then
+        return nil
+      end
+      local needle = opts and (opts.label or opts.difference)
+      if needle then
+        needle = (tostring(needle)):lower()
+      end
+      local rows
+      if mode ~= nil and stmt == tones_mode_stmt then
+        rows = rows_of(stmt, {
+          tostring(mode)
+        })
+      else
+        rows = rows_of(stmt)
+      end
+      local tones = { }
+      for _index_0 = 1, #rows do
+        local _continue_0 = false
+        repeat
+          local row = rows[_index_0]
+          local tone = tone_of(row)
+          if mode ~= nil and tone.mode ~= tostring(mode) then
+            _continue_0 = true
+            break
+          end
+          if needle then
+            local label = (tostring(tone.label)):lower()
+            if not (label:find(needle, 1, true)) then
+              _continue_0 = true
+              break
+            end
+          end
+          tones[#tones + 1] = tone
+          _continue_0 = true
+        until true
+        if not _continue_0 then
+          break
+        end
+      end
+      local prefs = opts and opts.prefs
+      if prefs and #prefs > 0 then
+        table.sort(tones, function(a, b)
+          local ap = pref_rank(a.version, prefs)
+          local bp = pref_rank(b.version, prefs)
+          if not (ap == bp) then
+            return ap < bp
+          end
+          if not (a.label == b.label) then
+            return a.label < b.label
+          end
+          return a.chant_id < b.chant_id
+        end)
+      end
+      return tones
+    end,
+    lookup_invitatorium = function(self, criteria)
+      if not (tone_segments_stmt) then
+        return nil
+      end
+      local chant_id = criteria
+      if type(criteria) == "table" then
+        local candidates = self:list_invitatorium_tones(criteria)
+        if not (candidates and #candidates > 0) then
+          return nil
+        end
+        chant_id = candidates[1].chant_id
+      end
+      if not (chant_id) then
+        return nil
+      end
+      local rows = rows_of(tone_segments_stmt, {
+        tonumber(chant_id)
+      })
+      if #rows == 0 then
+        return nil
+      end
+      local out = { }
+      for _index_0 = 1, #rows do
+        local row = rows[_index_0]
+        out[#out + 1] = {
+          idx = tonumber(row[1]),
+          kind = row[2],
+          key = row[3],
+          text = row[4],
+          gabc = row[5]
+        }
+      end
+      if tone_stmt then
+        local tone_rows = rows_of(tone_stmt, {
+          tonumber(chant_id)
+        })
+        out.tone = tone_of(tone_rows[1])
+      end
+      return out
+    end,
+    lookup_invitatorium_reprise = function(self, text, opts)
+      if not (reprise_stmt) then
+        return nil
+      end
+      local key = text_key(normalize_text(text))
+      local rows = rows_of(reprise_stmt, {
+        key
+      })
+      local wanted = opts and opts.chant_id
+      for _index_0 = 1, #rows do
+        local _continue_0 = false
+        repeat
+          do
+            local row = rows[_index_0]
+            if wanted and tonumber(row[2]) ~= tonumber(wanted) then
+              _continue_0 = true
+              break
+            end
+            return {
+              gabc = row[3],
+              text = row[4],
+              key = row[1],
+              chant_id = tonumber(row[2])
+            }
+          end
+          _continue_0 = true
+        until true
+        if not _continue_0 then
+          break
+        end
+      end
+      return nil
+    end,
     versions = function(self)
       local out = { }
       local _list_0 = rows_of(versions_stmt)
@@ -463,6 +670,21 @@ M.open = function(db_path)
       if parts_stmt then
         parts_stmt:close()
         segment_stmt:close()
+      end
+      if tones_stmt then
+        tones_stmt:close()
+      end
+      if tones_mode_stmt then
+        tones_mode_stmt:close()
+      end
+      if tone_stmt then
+        tone_stmt:close()
+      end
+      if tone_segments_stmt then
+        tone_segments_stmt:close()
+      end
+      if reprise_stmt then
+        reprise_stmt:close()
       end
       db:close()
       return true

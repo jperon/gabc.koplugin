@@ -48,6 +48,43 @@ VERSIONS = "SELECT version, count(*) AS n FROM chants GROUP BY version ORDER BY 
 CANONICAL_GLORIA = "gloria patri et filio et spiritui sancto"
 META = "SELECT key, value FROM meta"
 
+-- Extension additive des tons d'invitatoire (tables optionnelles, base v1).
+-- Un chant n'est un ton que s'il figure dans invitatorium_tones. Les strophes
+-- sont cherchées par chant_id : dix tons ont une clé de texte qui diffère du
+-- DO, la table des tons est donc la source d'ordre fiable.
+TONES = [[
+SELECT chant_id, mode, label, version, source_book, source_page, note
+FROM invitatorium_tones
+ORDER BY label, version, chant_id
+]]
+TONES_BY_MODE = [[
+SELECT chant_id, mode, label, version, source_book, source_page, note
+FROM invitatorium_tones
+WHERE mode = ?
+ORDER BY label, version, chant_id
+]]
+TONE_BY_ID = [[
+SELECT chant_id, mode, label, version, source_book, source_page, note
+FROM invitatorium_tones
+WHERE chant_id = ?
+]]
+TONE_SEGMENTS = [[
+SELECT s.idx, s.kind, s.key, st.text, s.gabc
+FROM segments s
+JOIN invitatorium_tones it ON it.chant_id = s.chant_id
+LEFT JOIN segment_texts st ON st.key = s.key
+WHERE s.chant_id = ?
+ORDER BY s.idx
+]]
+REPRISE = [[
+SELECT sm.key, sm.chant_id, s.gabc, st.text
+FROM segment_matches sm
+JOIN segments s ON s.chant_id = sm.chant_id AND s.idx = sm.idx
+JOIN segment_texts st ON st.key = sm.key
+WHERE sm.key = ? AND st.genre = 'invitatorium_repetitio'
+ORDER BY sm.chant_id, sm.idx
+]]
+
 rows_of = (stmt, bind) ->
   stmt\reset!
   if bind and #bind > 0
@@ -90,6 +127,24 @@ better = (a, b) ->
     return true if a[i] < b[i]
     return false if a[i] > b[i]
   false
+
+pref_rank = (version, prefs) ->
+  return math.huge unless prefs
+  for i, pref in ipairs prefs
+    return i if version == pref
+  math.huge
+
+tone_of = (row) ->
+  return nil unless row
+  {
+    chant_id: tonumber row[1]
+    mode: row[2]
+    label: row[3]
+    version: row[4]
+    source_book: row[5]
+    source_page: row[6]
+    note: row[7]
+  }
 
 -- Port de parseResponseParts (src/segments.coffee) : le texte DO des répons
 -- n'est pas le texte indexé, il garde les lignes R./V./&Gloria.
@@ -218,6 +273,18 @@ M.open = (db_path) ->
       parts_stmt\close!
       parts_stmt = nil
 
+  -- Chaque table d'invitatoire est indépendante : une base v1, ou une base
+  -- partielle, garde les fonctions existantes et rend vide ici, sans erreur.
+  optional = (sql) ->
+    ok, stmt = pcall -> db\prepare sql
+    return nil unless ok
+    stmt
+  tones_stmt = optional TONES
+  tones_mode_stmt = optional TONES_BY_MODE
+  tone_stmt = optional TONE_BY_ID
+  tone_segments_stmt = optional TONE_SEGMENTS
+  reprise_stmt = optional REPRISE
+
   handle = {
     lookup: (text, genre, prefs, context) =>
       key = text_key normalize_text text
@@ -305,6 +372,85 @@ M.open = (db_path) ->
         out[#out + 1] = entry
       out
 
+    -- Filtre et tri génériques, aucune règle d'Office : l'appelant fournit
+    -- le mode, un libellé/différence et des versions préférées. Le choix du
+    -- ton pour une antienne donnée reste à breviarium.
+    list_invitatorium_tones: (mode, opts) =>
+      if type(mode) == "table"
+        opts = mode
+        mode = opts.mode
+      stmt = mode != nil and tones_mode_stmt or tones_stmt
+      stmt = tones_stmt unless stmt
+      return nil unless stmt
+      needle = opts and (opts.label or opts.difference)
+      needle = (tostring needle)\lower! if needle
+      rows = if mode != nil and stmt == tones_mode_stmt
+        rows_of stmt, {tostring mode}
+      else
+        rows_of stmt
+      tones = {}
+      for row in *rows
+        tone = tone_of row
+        continue if mode != nil and tone.mode ~= tostring mode
+        if needle
+          label = (tostring tone.label)\lower!
+          continue unless label\find needle, 1, true
+        tones[#tones + 1] = tone
+      prefs = opts and opts.prefs
+      if prefs and #prefs > 0
+        table.sort tones, (a, b) ->
+          ap = pref_rank a.version, prefs
+          bp = pref_rank b.version, prefs
+          return ap < bp unless ap == bp
+          return a.label < b.label unless a.label == b.label
+          a.chant_id < b.chant_id
+      tones
+
+    -- Le chant ou les critères fournis désignent le ton ; le résultat porte
+    -- ses segments ordonnés (idx 0–4 strophes, 5 Gloria, 6 Sicut) et, en
+    -- plus, ses métadonnées dans `tone`. nil si le chant n'est pas un ton.
+    lookup_invitatorium: (criteria) =>
+      return nil unless tone_segments_stmt
+      chant_id = criteria
+      if type(criteria) == "table"
+        candidates = self\list_invitatorium_tones criteria
+        return nil unless candidates and #candidates > 0
+        chant_id = candidates[1].chant_id
+      return nil unless chant_id
+      rows = rows_of tone_segments_stmt, {tonumber chant_id}
+      return nil if #rows == 0
+      out = {}
+      for row in *rows
+        out[#out + 1] = {
+          idx: tonumber row[1]
+          kind: row[2]
+          key: row[3]
+          text: row[4]
+          gabc: row[5]
+        }
+      if tone_stmt
+        tone_rows = rows_of tone_stmt, {tonumber chant_id}
+        out.tone = tone_of tone_rows[1]
+      out
+
+    -- Reprise partielle d'une antienne : clé du texte après le premier '*',
+    -- même normalisation que gabc_norm. Un chant_id peut départager les
+    -- antiennes qui chantent la même reprise.
+    lookup_invitatorium_reprise: (text, opts) =>
+      return nil unless reprise_stmt
+      key = text_key normalize_text text
+      rows = rows_of reprise_stmt, {key}
+      wanted = opts and opts.chant_id
+      for row in *rows
+        continue if wanted and tonumber(row[2]) ~= tonumber wanted
+        return {
+          gabc: row[3]
+          text: row[4]
+          key: row[1]
+          chant_id: tonumber row[2]
+        }
+      nil
+
     versions: =>
       out = {}
       for row in *rows_of versions_stmt
@@ -326,6 +472,11 @@ M.open = (db_path) ->
       if parts_stmt
         parts_stmt\close!
         segment_stmt\close!
+      tones_stmt\close! if tones_stmt
+      tones_mode_stmt\close! if tones_mode_stmt
+      tone_stmt\close! if tone_stmt
+      tone_segments_stmt\close! if tone_segments_stmt
+      reprise_stmt\close! if reprise_stmt
       db\close!
       true
   }
