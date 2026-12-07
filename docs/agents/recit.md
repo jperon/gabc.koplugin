@@ -379,13 +379,15 @@ Dans le GABC de `psalm_verse`, `r` (punctum cavum) sortait sur toutes les
 occurrences des jetons ouverts de la médiante et de la terminaison, y compris
 la note obligatoire et le ténor répété : Ps 14 v. 1 en 4E donnait
 `quis(hr) ha(hr)… ná(hr)` et `mon(hr)`, en 8G `quis(jr)… mon(jr)`.
-`apply_cadence` ne garde désormais `r` que sur les répétitions d'un jeton
-ouvert au-delà de la formule minimale (jgabc `lastOpen` répété, psalmtone.js
-l. 821/941) et **seulement sur des syllabes de la cadence** (rôle prep/accent
-ou post-accent, `in_cadence`) : la récitation garde le ténor plein, jamais un
-`hr`/`jr` de débordement. La première occurrence, l'intonation et la flexe
-sont pleines (`note_of`). Spécs dans `test/euouae_spec.lua` : spondaïque
-(aucune creuse), dactylique `et Dóminus` en 4g (une creuse, sur `et`,
-préparation surnuméraire), préparation longue `fília Dóminus` en 4g (trois
-creuses sur les préparatoires), Ps 14 v. 1 en 4E et 8G (aucune creuse : ténor,
-intonation et flexe pleins). `euouae_spec` 65/65, `tones_spec` 182/182.
+`apply_cadence` ne garde `r` que sur une syllabe de la cadence qui n'est pas
+une préparation fixe de la formule : la note flexible voisine de l'accent
+(rôle accent) ou la syllabe post-accent surnuméraire d'un proparoxyton
+(dactyle), selon la convention des livres de Solesmes où la syllabe ajoutée
+est la creuse (jgabc marque de même `[ocba]` sur `pár(gr)` de `párvulis` 4E,
+`psalmtone.js` l. 833/905). La récitation (rôle ténor), les préparations fixes,
+l'intonation, la flexe et la note finale restent pleines (`note_of`,
+`in_cadence`). Spécs dans `test/euouae_spec.lua` : spondaïque (aucune creuse),
+Ps 112 v. 1 en 8G (`Dóminum` médiante → `mi(jr)`, `Dómini` terminaison →
+`mi(gr)`), `párvulis` 4E (`pár(gr)`), `fília Dóminus` 4g (une creuse, sur Dó,
+pas sur les préparations), Ps 14 v. 1 en 4E et 8G (aucune creuse).
+`euouae_spec` 64/64, `tones_spec` 182/182.
