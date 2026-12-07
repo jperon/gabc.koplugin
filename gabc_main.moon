@@ -39,7 +39,7 @@ Gabc = with WidgetContainer\extend
     DocumentRegistry\addAuxProvider
       provider_name: @fullname
       provider: @name
-      order: 40
+      order: 42 -- distinct from archiveviewer (40), score (41), gabc (42)
       disable_file: false
       disable_type: false
     -- Same "Open with… → Always" association as score.koplugin, for .gabc.
