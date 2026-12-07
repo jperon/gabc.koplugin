@@ -372,3 +372,17 @@ Modification exacte à faire dans breviarium (non faite ici) :
    `seg = entry and db\lookup_incipit entry.id, u.incipit_ending`,
    `gabc = (seg and seg.gabc) or tones.fixed u.key, { ending: u.incipit_ending }`.
    Un `tones.fixed` nil laisse la pièce en texte, comme aujourd'hui.
+
+### Correctif J6 — notes creuses des versets psalmodiques (2026-12-07)
+
+Dans le GABC de `psalm_verse`, `r` (punctum cavum) sortait sur toutes les
+occurrences des jetons ouverts de la médiante et de la terminaison, y compris
+la note obligatoire et le ténor répété : Ps 14 v. 1 en 4E donnait
+`quis(hr) ha(hr)… ná(hr)` et `mon(hr)`, en 8G `quis(jr)… mon(jr)`.
+`apply_cadence` ne garde désormais `r` que sur les répétitions d'un jeton
+ouvert au-delà de la formule minimale (jgabc `lastOpen` répété, psalmtone.js
+l. 821/941) ; la première occurrence, l'intonation et le ténor sont pleins
+(`note_of`). Spécs dans `test/euouae_spec.lua` : spondaïque (aucune creuse),
+mot à deux syllabes après l'accent (une creuse, sur la surnuméraire),
+préparation longue (plusieurs creuses, flexe et ténor obligatoires pleins).
+`euouae_spec` 64/64, `tones_spec` 182/182.
