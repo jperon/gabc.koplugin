@@ -15,6 +15,8 @@ FROM matches m
 JOIN chants c ON c.id = m.chant_id
 WHERE m.key = ?
 ]]
+local CONDITIONS = [[SELECT condition FROM match_conditions WHERE key = ? AND chant_id = ?
+]]
 local PARTS = [[SELECT ord, kind, part_key, text FROM response_parts WHERE key = ? ORDER BY ord
 ]]
 local SEGMENT_CANDIDATES = [[SELECT sm.key, sm.chant_id, sm.idx, s.gabc, c.version, c.proofread
@@ -57,6 +59,51 @@ rank_of = function(candidate, prefs)
     candidate.proofread == 1 and 0 or 1,
     candidate.id
   }
+end
+local condition_rank
+condition_rank = function(stmt, keys, chant_id, context)
+  if not (context and stmt) then
+    return 1
+  end
+  local seen = false
+  for _index_0 = 1, #keys do
+    local _continue_0 = false
+    repeat
+      local key = keys[_index_0]
+      if not (key) then
+        _continue_0 = true
+        break
+      end
+      local _list_0 = rows_of(stmt, {
+        key,
+        tonumber(chant_id)
+      })
+      for _index_1 = 1, #_list_0 do
+        local _continue_1 = false
+        repeat
+          local row = _list_0[_index_1]
+          local condition = row[1]
+          if not (condition) then
+            _continue_1 = true
+            break
+          end
+          seen = true
+          if context[condition] then
+            return 0
+          end
+          _continue_1 = true
+        until true
+        if not _continue_1 then
+          break
+        end
+      end
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  return seen and 2 or 1
 end
 local better
 better = function(a, b)
@@ -182,9 +229,10 @@ without_initial = function(gabc)
   return table.concat(out, "\n")
 end
 local segment_rank
-segment_rank = function(candidate, prefs)
+segment_rank = function(candidate, prefs, condition)
   local base = rank_of(candidate, prefs)
   return {
+    condition,
     -candidate.covered,
     base[1],
     base[2],
@@ -236,6 +284,13 @@ M.open = function(db_path)
   end
   local by_genre, any_genre, versions_stmt = unpack(prepared)
   local meta_stmt = db:prepare(META)
+  local conditions_stmt = nil
+  ok, conditions_stmt = pcall(function()
+    return db:prepare(CONDITIONS)
+  end)
+  if not (ok) then
+    conditions_stmt = nil
+  end
   local parts_stmt = nil
   local segment_stmt = nil
   ok, parts_stmt = pcall(function()
@@ -253,7 +308,7 @@ M.open = function(db_path)
     end
   end
   local handle = {
-    lookup = function(self, text, genre, prefs)
+    lookup = function(self, text, genre, prefs, context)
       local key = text_key(normalize_text(text))
       local stmt = genre and by_genre or any_genre
       local found = rows_of(stmt, genre and {
@@ -276,7 +331,11 @@ M.open = function(db_path)
           gabc = row[4],
           proofread = row[5]
         }
+        local condition = condition_rank(conditions_stmt, {
+          key
+        }, candidate.id, context)
         local candidate_rank = rank_of(candidate, prefs)
+        table.insert(candidate_rank, 1, condition)
         if not best_rank or better(candidate_rank, best_rank) then
           best = candidate
           best_rank = candidate_rank
@@ -289,7 +348,7 @@ M.open = function(db_path)
         gabc = best.gabc
       }
     end,
-    lookup_responsory = function(self, text, prefs)
+    lookup_responsory = function(self, text, prefs, context)
       if not (parts_stmt) then
         return nil
       end
@@ -312,6 +371,15 @@ M.open = function(db_path)
       end
       if #parts == 0 then
         return parts
+      end
+      local keys = {
+        key
+      }
+      for _index_0 = 1, #parts do
+        local part = parts[_index_0]
+        if not (part.key == key) then
+          keys[#keys + 1] = part.key
+        end
       end
       local candidates = { }
       for i, part in ipairs(parts) do
@@ -343,7 +411,7 @@ M.open = function(db_path)
       local best = nil
       local best_rank = nil
       for _, candidate in pairs(candidates) do
-        local rank = segment_rank(candidate, prefs)
+        local rank = segment_rank(candidate, prefs, condition_rank(conditions_stmt, keys, candidate.id, context))
         if not best_rank or better(rank, best_rank) then
           best = candidate
           best_rank = rank
@@ -392,6 +460,9 @@ M.open = function(db_path)
       any_genre:close()
       versions_stmt:close()
       meta_stmt:close()
+      if conditions_stmt then
+        conditions_stmt:close()
+      end
       if parts_stmt then
         parts_stmt:close()
         segment_stmt:close()

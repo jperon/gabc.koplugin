@@ -19,6 +19,13 @@ FROM matches m
 JOIN chants c ON c.id = m.chant_id
 WHERE m.key = ?
 ]]
+-- Extension additive du schéma v1 : conditions d'usage lues dans le titre
+-- GregoBase (dominica, feria, simplex, minor, major, tempus_paschale,
+-- memoria). Une base sans cette table garde le comportement v1, même quand
+-- l'appelant fournit un contexte.
+CONDITIONS = [[
+SELECT condition FROM match_conditions WHERE key = ? AND chant_id = ?
+]]
 -- Extension additive des répons : les tables peuvent être absentes (base v1).
 PARTS = [[
 SELECT ord, kind, part_key, text FROM response_parts WHERE key = ? ORDER BY ord
@@ -58,6 +65,23 @@ rank_of = (candidate, prefs) ->
         pref = i
         break
   {pref, candidate.proofread == 1 and 0 or 1, candidate.id}
+
+-- 0 = au moins une condition vraie, 1 = aucune condition (repli), 2 = toutes
+-- les conditions fausses. Sans contexte, ou sur une base sans table de
+-- conditions, tout le monde vaut 1 : le classement v1 est inchangé. Une clé
+-- peut être passée pour chaque partie du chant (répons en parties) : une seule
+-- condition satisfaite suffit à départager le chant.
+condition_rank = (stmt, keys, chant_id, context) ->
+  return 1 unless context and stmt
+  seen = false
+  for key in *keys
+    continue unless key
+    for row in *rows_of stmt, {key, tonumber chant_id}
+      condition = row[1]
+      continue unless condition
+      seen = true
+      return 0 if context[condition]
+  seen and 2 or 1
 
 better = (a, b) ->
   for i = 1, math.max(#a, #b)
@@ -142,9 +166,12 @@ without_initial = (gabc) ->
   table.concat out, "\n"
 
 -- Couverture d'abord, puis la règle du lookup v1 (préférence, proofread, id).
-segment_rank = (candidate, prefs) ->
+-- Le rang de condition précède la couverture : un chant dont l'usage convient
+-- au jour gagne, même s'il couvre moins de parties. Sans contexte il vaut 1
+-- pour tous et l'ordre d'avant est conservé.
+segment_rank = (candidate, prefs, condition) ->
   base = rank_of candidate, prefs
-  {-candidate.covered, base[1], base[2], base[3]}
+  {condition, -candidate.covered, base[1], base[2], base[3]}
 
 M = {}
 
@@ -175,6 +202,9 @@ M.open = (db_path) ->
     return nil, "base incomplète : " .. tostring prepared
   by_genre, any_genre, versions_stmt = unpack prepared
   meta_stmt = db\prepare(META)
+  conditions_stmt = nil
+  ok, conditions_stmt = pcall -> db\prepare CONDITIONS
+  conditions_stmt = nil unless ok
   -- Les tables de répons sont optionnelles : une base v1 garde le lookup
   -- simple et lookup_responsory renvoie nil (repli à l'appelant).
   parts_stmt = nil
@@ -189,7 +219,7 @@ M.open = (db_path) ->
       parts_stmt = nil
 
   handle = {
-    lookup: (text, genre, prefs) =>
+    lookup: (text, genre, prefs, context) =>
       key = text_key normalize_text text
       stmt = genre and by_genre or any_genre
       found = rows_of stmt, genre and {key, genre} or {key}
@@ -204,7 +234,9 @@ M.open = (db_path) ->
           gabc: row[4]
           proofread: row[5]
         }
+        condition = condition_rank conditions_stmt, {key}, candidate.id, context
         candidate_rank = rank_of candidate, prefs
+        table.insert candidate_rank, 1, condition
         if not best_rank or better candidate_rank, best_rank
           best = candidate
           best_rank = candidate_rank
@@ -215,7 +247,7 @@ M.open = (db_path) ->
         gabc: best.gabc
       }
 
-    lookup_responsory: (text, prefs) =>
+    lookup_responsory: (text, prefs, context) =>
       return nil unless parts_stmt
       key = text_key normalize_text text
       plan = rows_of parts_stmt, {key}
@@ -226,6 +258,12 @@ M.open = (db_path) ->
       else
         parts = raw_parts text
       return parts if #parts == 0
+
+      -- Les conditions sont enregistrées sur la clé du texte entier et/ou sur
+      -- celle d'une partie : les deux sont consultées pour un même chant.
+      keys = {key}
+      for part in *parts
+        keys[#keys + 1] = part.key unless part.key == key
 
       -- Un seul chant pour tout le répons : on ne revient pas en arrière
       -- chercher un autre chant pour la partie manquante.
@@ -251,7 +289,8 @@ M.open = (db_path) ->
       best = nil
       best_rank = nil
       for _, candidate in pairs candidates
-        rank = segment_rank candidate, prefs
+        rank = segment_rank candidate, prefs,
+          condition_rank(conditions_stmt, keys, candidate.id, context)
         if not best_rank or better rank, best_rank
           best = candidate
           best_rank = rank
@@ -283,6 +322,7 @@ M.open = (db_path) ->
       any_genre\close!
       versions_stmt\close!
       meta_stmt\close!
+      conditions_stmt\close! if conditions_stmt
       if parts_stmt
         parts_stmt\close!
         segment_stmt\close!

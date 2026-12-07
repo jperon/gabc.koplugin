@@ -89,7 +89,7 @@ Trois modules sans UI sont fournis à côté du visualiseur :
 | module | signature | rôle |
 | --- | --- | --- |
 | `gabc_norm` | `normalize_text(text)`, `text_key(normalized)`, `key_for(text)` | normalisation DO et clé sha1/16 hex (port de `lyrics.coffee`) |
-| `gabc_lookup` | `open(db_path)`, `handle\lookup(text, genre, prefs)`, `handle\lookup_responsory(text, prefs)`, `handle\versions!`, `handle\meta!`, `handle\close!` | recherche d'un chant par texte, ou d'un répons en parties |
+| `gabc_lookup` | `open(db_path)`, `handle\lookup(text, genre, prefs, context)`, `handle\lookup_responsory(text, prefs, context)`, `handle\versions!`, `handle\meta!`, `handle\close!` | recherche d'un chant par texte, ou d'un répons en parties ; `context` (optionnel) = conditions d'usage vraies |
 | `gabc_api` | `render_png(gabc, opts)`, `path_for(gabc, opts)`, `available()` | gravure PNG complète et cache disque |
 | `gabc_latin` | `hyphenate(word)`, `syllables(text)`, `consonantal_j(parts)`, `add_implicit_accents(syls)`, `mark(syls, accents, prep, after)`, `segments(syls)` | syllabification latine (`la_VA`), accents, marquage accent/préparation |
 | `gabc_tones` | `psalm_verse(texte, ton, opts)`, `pointed_text(texte, ton)`, `parse_verse`, `resolve`, `fixed` | psalmodie générique : texte + ton → GABC, ou segments pointés |
@@ -196,11 +196,22 @@ tous. Le `genre` filtre via `texts.genre`. Le résultat est
 `{id, version, mode, gabc}` ou `nil`. `versions!` renvoie une liste de
 `{version, count}` et `meta!` la table des métadonnées.
 
+Le module reste générique : **aucune règle d'Office**. Le quatrième argument
+`context` est un ensemble de conditions vraies fourni par l'appelant, p. ex.
+`{dominica = true}`. Quand la table additive `match_conditions` existe, le rang
+d'usage précède tous les autres critères : chant dont une condition est vraie
+(`0`) > chant sans condition (`1`) > chant dont toutes les conditions sont
+fausses (`2`) ; viennent ensuite préférence de version, `proofread`, `id`. Un
+`context = nil` **et** une base sans `match_conditions` laissent le classement
+v1 strictement inchangé (aucune requête supplémentaire). `lookup_responsory`
+applique la même règle en consultants les clés du répons entier et de ses
+parties, avant la couverture des segments.
+
 ```lua
 local lookup = require "gabc_lookup"
 local db, err = lookup.open(db_path)
-local chant = db:lookup("Tu Domine", "antiphona",
-  {"Solesmes 1961", "Solesmes", "Vatican"})
+local chant = db:lookup("Prope est iam Dominus", "invitatorium",
+  {"Solesmes 2000s"}, {dominica = true})  -- #14108, pas #15747
 db:close()
 ```
 
@@ -290,8 +301,12 @@ jgabc, 43 assertions), `test/tones_spec.lua` (un verset réel par ton
 Patri et le Magnificat, au moins trois par ton 1–8 et peregrinus : 862 segments
 comparés **exactement** — texte et rôle — aux vecteurs de
 `test/fixtures/pointing_vectors.lua` relevés en exécutant `psalmtone.js` sous
-Node ; 1 831 assertions, 35 GABC gravés sans erreur). `test/response_spec.lua`
-vérifie `lookup_responsory` sur `test/fixtures/response_mini.sqlite` (86 ko),
+Node ; 1 831 assertions, 35 GABC gravés sans erreur). `test/conditions_spec.lua`
+vérifie le rang d'usage sur `test/fixtures/conditions_mini.sqlite`, miniature
+de la base exportée : #14108/#14109 (Avent III), #14106/#14107,
+`simplex`/`minor`/`major`/`tempus_paschale`, repli v1 et répons.
+`test/response_spec.lua` vérifie `lookup_responsory` sur
+`test/fixtures/response_mini.sqlite` (86 ko),
 miniature construite à partir de GABC et de textes DO réels (Noël « Qui natus
 es de María Vírgine », Complies « In manus tuas », répons ordinaire « Qui
 sedes ») ; la base ancienne de `test/fixtures/office_mini.sql` sert au repli.
