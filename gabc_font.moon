@@ -46,6 +46,14 @@ BASE_TEXT_SIZE = 18
 -- Styles du contrat exsurge, dans l'ordre où on les essaie.
 STYLES = { "Regular", "Italic", "Bold", "BoldItalic" }
 
+-- Épaisseur du gras synthétique, en fraction de l'em (2 %). Le trait est
+-- centré sur le contour : chaque glyphe élargit l'avance d'une épaisseur.
+SYNTHETIC_BOLD = 0.02
+
+-- Mots de variante optique d'une famille : « X Display O » est la même
+-- famille que « X O », au dessin adapté à un usage précis.
+OPTICAL_VARIANTS = { "Display", "Text", "Caption" }
+
 warn = (msg) ->
   ok, logger = pcall require, "logger"
   if ok and logger and logger.warn
@@ -296,6 +304,33 @@ new_measure_font = (path, index) ->
     size: loaded.size
   }
 
+-- Gras synthétique : le même contour, doublé d'un trait de la même couleur.
+-- `stroke` est en unités de police ; l'avance de chaque glyphe est élargie
+-- d'autant pour que le gras ne mange pas la syllabe suivante. `outline` rend
+-- l'épaisseur du trait (en px) en troisième valeur, pour que le SVG l'écrive.
+synthetic_bold = (base) ->
+  stroke = SYNTHETIC_BOLD * base.unitsPerEm
+  glyph_count = (text) -> #codepoints text
+  {
+    unitsPerEm: base.unitsPerEm
+    synthetic_bold: true
+    :stroke
+    layout: (text) ->
+      metrics = base.layout text
+      n = glyph_count text
+      bbox = metrics.bbox
+      if n > 0 and (bbox.height > 0 or bbox.maxY > 0)
+        bbox = {
+          minX: bbox.minX - stroke / 2
+          maxY: bbox.maxY + stroke / 2
+          height: bbox.height + stroke
+        }
+      { advanceWidth: metrics.advanceWidth + stroke * n, :bbox }
+    outline: (text, scale, x, y, shear, fallback) ->
+      d, width = base.outline text, scale, x, y, shear, fallback
+      d, width + stroke * scale * glyph_count(text), stroke * scale
+  }
+
 -- Charge la police par défaut (celle que MuPDF dessine : Times/Nimbus).
 default_font = ->
   return DefaultFont if DefaultFont
@@ -469,16 +504,27 @@ outline_svg = (svg, font) ->
       for span in *chunk.spans
         measure = font.dictionary[span.variant] or font.dictionary.Regular
         shear = 0
-        if span.italic and not (font.faces and font.faces["Italic"])
+        -- L'inclinaison synthétique ne sert que si le dessin italique manque
+        -- pour cette variante : un BoldItalic réel de la face sœur n'est pas
+        -- réincliné.
+        italic_face = font.faces and (font.faces.Italic or
+          (span.variant == "BoldItalic" and font.faces.BoldItalic))
+        if span.italic and not italic_face
           shear = 0.21
-        d, width = measure.outline span.text, span.size / measure.unitsPerEm,
+        d, _, stroke = measure.outline span.text, span.size / measure.unitsPerEm,
           span.pen + offset, span.baseline, shear, get_fallback!
         if d != ""
+          path = '<path d="' .. d .. '"'
+          if stroke
+            color = span.properties["fill"] or properties["fill"] or "#000"
+            path ..= ' stroke="' .. color .. '" stroke-width="' ..
+              format_number(stroke) .. '" stroke-linejoin="round"'
+          path ..= "/>"
           style = span.style
           if style and style != ""
-            out[#out + 1] = '<g style="' .. style .. '"><path d="' .. d .. '"/></g>'
+            out[#out + 1] = '<g style="' .. style .. '">' .. path .. '</g>'
           else
-            out[#out + 1] = '<path d="' .. d .. '"/>'
+            out[#out + 1] = path
     if #out == 0
       ""
     else
@@ -512,6 +558,30 @@ resolve_family = (family) ->
         faces[style] = { path: path, index: face.index or 0 }
   faces
 
+-- Famille de base d'une variante optique : « X Display O » → « X O ». Un
+-- seul mot de variante est retiré (Display, Text ou Caption), le premier
+-- rencontré, en tant que mot entier.
+optical_base = (family) ->
+  for word in *OPTICAL_VARIANTS
+    pattern = "%s*%f[%a]" .. word .. "%f[%A]%s*"
+    if family\match pattern
+      name = family\gsub pattern, " ", 1
+      name = name\gsub "^%s+", ""
+      name = name\gsub "%s+$", ""
+      return name
+  nil
+
+-- Face sœur pour un gras absent : la famille de base, seulement si FontList
+-- lui connaît réellement un Bold. La romaine et l'italique restent celles
+-- demandées ; la sœur ne fournit que Bold/BoldItalic.
+sister_faces = (family, faces) ->
+  return unless not faces.Bold or not faces.BoldItalic
+  name = optical_base family
+  return unless name and name != family
+  sister = resolve_family name
+  return unless sister.Bold
+  sister
+
 -- Identité stable d'une demande de police : famille et fichier(s) de chaque
 -- style. Elle entre dans les clés de cache (gabc_api et office de breviarium).
 font_key = (family, faces) ->
@@ -543,6 +613,10 @@ load = (text_font) ->
   family = request.family or "GabcText"
   if not faces.Regular
     faces = resolve_family family
+  sister = sister_faces family, faces
+  if sister
+    faces.Bold = sister.Bold unless faces.Bold
+    faces.BoldItalic = sister.BoldItalic unless faces.BoldItalic
   key = request.key or font_key family, faces
   return Fonts[key] if Fonts[key]
   unless faces.Regular
@@ -560,8 +634,17 @@ load = (text_font) ->
   unless dictionary.Regular
     warn "gabc: police introuvable (#{family}) : texte gravé avec la police par défaut"
     return default_font!
-  for style in *STYLES
-    dictionary[style] = dictionary.Regular unless dictionary[style]
+  -- Styles absents : l'italique synthétique (inclinaison au tracé) garde la
+  -- romaine ; le gras manquant devient gras synthétique, jamais romain.
+  unless dictionary.Italic
+    dictionary.Italic = dictionary.Regular
+  unless dictionary.Bold
+    dictionary.Bold = synthetic_bold dictionary.Regular
+  unless dictionary.BoldItalic
+    if dictionary.Italic != dictionary.Regular
+      dictionary.BoldItalic = synthetic_bold dictionary.Italic
+    else
+      dictionary.BoldItalic = dictionary.Bold
   -- La famille porte « {} » pour qu'exsurge choisisse la variante de style
   -- dans le dictionnaire (getFontFilenameForProperties remplace « {} » par
   -- Regular/Italic/Bold/BoldItalic) : la mesure suit ainsi le dessin.
@@ -584,7 +667,7 @@ load = (text_font) ->
 
 M = {
   :FAMILY, :FILES, :BASE_STAFF_INTERVAL, :BASE_TEXT_SIZE
-  :STYLES
+  :STYLES, :SYNTHETIC_BOLD
   :codepoints
   :load
   :font_key

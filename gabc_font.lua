@@ -17,6 +17,12 @@ local STYLES = {
   "Bold",
   "BoldItalic"
 }
+local SYNTHETIC_BOLD = 0.02
+local OPTICAL_VARIANTS = {
+  "Display",
+  "Text",
+  "Caption"
+}
 local warn
 warn = function(msg)
   local ok, logger = pcall(require, "logger")
@@ -317,6 +323,39 @@ new_measure_font = function(path, index)
     size = loaded.size
   }
 end
+local synthetic_bold
+synthetic_bold = function(base)
+  local stroke = SYNTHETIC_BOLD * base.unitsPerEm
+  local glyph_count
+  glyph_count = function(text)
+    return #codepoints(text)
+  end
+  return {
+    unitsPerEm = base.unitsPerEm,
+    synthetic_bold = true,
+    stroke = stroke,
+    layout = function(text)
+      local metrics = base.layout(text)
+      local n = glyph_count(text)
+      local bbox = metrics.bbox
+      if n > 0 and (bbox.height > 0 or bbox.maxY > 0) then
+        bbox = {
+          minX = bbox.minX - stroke / 2,
+          maxY = bbox.maxY + stroke / 2,
+          height = bbox.height + stroke
+        }
+      end
+      return {
+        advanceWidth = metrics.advanceWidth + stroke * n,
+        bbox = bbox
+      }
+    end,
+    outline = function(text, scale, x, y, shear, fallback)
+      local d, width = base.outline(text, scale, x, y, shear, fallback)
+      return d, width + stroke * scale * glyph_count(text), stroke * scale
+    end
+  }
+end
 local default_font
 default_font = function()
   if DefaultFont then
@@ -551,16 +590,23 @@ outline_svg = function(svg, font)
         local span = _list_0[_index_1]
         local measure = font.dictionary[span.variant] or font.dictionary.Regular
         local shear = 0
-        if span.italic and not (font.faces and font.faces["Italic"]) then
+        local italic_face = font.faces and (font.faces.Italic or (span.variant == "BoldItalic" and font.faces.BoldItalic))
+        if span.italic and not italic_face then
           shear = 0.21
         end
-        local d, width = measure.outline(span.text, span.size / measure.unitsPerEm, span.pen + offset, span.baseline, shear, get_fallback())
+        local d, _, stroke = measure.outline(span.text, span.size / measure.unitsPerEm, span.pen + offset, span.baseline, shear, get_fallback())
         if d ~= "" then
+          local path = '<path d="' .. d .. '"'
+          if stroke then
+            local color = span.properties["fill"] or properties["fill"] or "#000"
+            path = path .. (' stroke="' .. color .. '" stroke-width="' .. format_number(stroke) .. '" stroke-linejoin="round"')
+          end
+          path = path .. "/>"
           local style = span.style
           if style and style ~= "" then
-            out[#out + 1] = '<g style="' .. style .. '"><path d="' .. d .. '"/></g>'
+            out[#out + 1] = '<g style="' .. style .. '">' .. path .. '</g>'
           else
-            out[#out + 1] = '<path d="' .. d .. '"/>'
+            out[#out + 1] = path
           end
         end
       end
@@ -622,6 +668,35 @@ resolve_family = function(family)
   end
   return faces
 end
+local optical_base
+optical_base = function(family)
+  for _index_0 = 1, #OPTICAL_VARIANTS do
+    local word = OPTICAL_VARIANTS[_index_0]
+    local pattern = "%s*%f[%a]" .. word .. "%f[%A]%s*"
+    if family:match(pattern) then
+      local name = family:gsub(pattern, " ", 1)
+      name = name:gsub("^%s+", "")
+      name = name:gsub("%s+$", "")
+      return name
+    end
+  end
+  return nil
+end
+local sister_faces
+sister_faces = function(family, faces)
+  if not (not faces.Bold or not faces.BoldItalic) then
+    return 
+  end
+  local name = optical_base(family)
+  if not (name and name ~= family) then
+    return 
+  end
+  local sister = resolve_family(name)
+  if not (sister.Bold) then
+    return 
+  end
+  return sister
+end
 local font_key
 font_key = function(family, faces)
   local parts = {
@@ -666,6 +741,15 @@ load = function(text_font)
   if not faces.Regular then
     faces = resolve_family(family)
   end
+  local sister = sister_faces(family, faces)
+  if sister then
+    if not (faces.Bold) then
+      faces.Bold = sister.Bold
+    end
+    if not (faces.BoldItalic) then
+      faces.BoldItalic = sister.BoldItalic
+    end
+  end
   local key = request.key or font_key(family, faces)
   if Fonts[key] then
     return Fonts[key]
@@ -700,10 +784,17 @@ load = function(text_font)
     warn("gabc: police introuvable (" .. tostring(family) .. ") : texte gravé avec la police par défaut")
     return default_font()
   end
-  for _index_0 = 1, #STYLES do
-    local style = STYLES[_index_0]
-    if not (dictionary[style]) then
-      dictionary[style] = dictionary.Regular
+  if not (dictionary.Italic) then
+    dictionary.Italic = dictionary.Regular
+  end
+  if not (dictionary.Bold) then
+    dictionary.Bold = synthetic_bold(dictionary.Regular)
+  end
+  if not (dictionary.BoldItalic) then
+    if dictionary.Italic ~= dictionary.Regular then
+      dictionary.BoldItalic = synthetic_bold(dictionary.Italic)
+    else
+      dictionary.BoldItalic = dictionary.Bold
     end
   end
   local exsurge_family = family .. "{}"
@@ -733,6 +824,7 @@ local M = {
   BASE_STAFF_INTERVAL = BASE_STAFF_INTERVAL,
   BASE_TEXT_SIZE = BASE_TEXT_SIZE,
   STYLES = STYLES,
+  SYNTHETIC_BOLD = SYNTHETIC_BOLD,
   codepoints = codepoints,
   load = load,
   font_key = font_key,

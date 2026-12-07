@@ -83,3 +83,26 @@ Texte de base 60 px, `initial-style: 2`, LinLibertine_DR.otf :
 - `test/font_probe.lua` : table des métriques ci-dessus.
   `GABC_PROBE_OTF=…/LinLibertine_DR.otf GABC_PROBE_TTF=…/LinLibertine_DRah.ttf
   sh test/run.sh test/font_probe.lua`
+
+## Gras absent : face sœur puis gras synthétique (2026-12-08)
+
+Sur la HiBreak, la famille de lecture « Linux Libertine Display O » n'a ni
+Bold ni Italic dans FontList : le gras des intonations psalmodiques (`<b>`
+du GABC généré) retombait en romain, alors que « Linux Libertine O »
+(Kobo) a un Bold.
+
+`gabc_font.load` complète donc Bold/BoldItalic :
+
+1. face sœur de la famille de base, si FontList lui connaît réellement un
+   Bold. La famille de base est le nom demandé sans un mot de variante
+   optique (« Display », « Text », « Caption »), en mot entier :
+   « X Display O » → « X O ». Rien n'est pris si la sœur n'a pas de Bold ;
+2. sinon gras synthétique : même contour, doublé d'un trait de la même
+   couleur, d'épaisseur 2 % de l'em (`SYNTHETIC_BOLD`), jointures rondes.
+
+La mesure suit le dessin : avec la face sœur, c'est sa mesure ; avec le gras
+synthétique, l'avance de chaque glyphe est élargie d'une épaisseur de trait
+(et la bbox d'autant), sinon le gras mange la syllabe suivante.
+
+Vérification : `test/bold_fallback_spec.lua` (gras synthétique et face sœur,
+FontList factice).
