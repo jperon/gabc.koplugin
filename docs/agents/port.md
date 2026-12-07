@@ -164,11 +164,13 @@ portés. `updateMappingsFromSource` et la sérialisation ne sont pas portés
   `staff_line_color`, appliqué à `ctxt.staffLineColor` (lignes de portée et
   supplémentaires seulement ; neumes, clés et texte gardent
   `neumeLineColor`). Le défaut du contexte reste `#000`, donc sans option le
-  SVG de l'oracle est inchangé. En rastérisation MuPDF (8 bpp gris,
-  `setColorRendering false`), `#ff0000` devient un gris moyen (noyau mesuré
-  ≈ 154–213 sur fond blanc, jamais noir) : la ligne reste visible sur une
-  liseuse N&B, plus claire que les notes noires. `gabc_api` nomme le PNG avec
-  la couleur effective dans l'empreinte.
+  SVG de l'oracle est inchangé. La rastérisation PNG demande
+  `setColorRendering true` (MuPDF, BlitBuffer RGB32 → PNG RGB) quand la
+  couleur n'est pas noire, et garde le gris 8 bpp sinon : le rouge survit donc
+  au PNG, alors qu'en gris il ne serait qu'un gris clair. En niveaux de gris
+  (luminance), `#ff0000` reste un gris moyen visible sur blanc, jamais noir
+  (mesuré : pixels de ligne 154–213, notes à 0). `gabc_api` met la couleur
+  effective et le format (`/rgb` ou `/gray`) dans l'empreinte du cache.
 - **NABC.** `gabc_engine.render` lit l'en-tête `nabc-lines` et passe
   `nabcFont = "gregall"` à `render_svg` : exsurge ne dessine le NABC que si une
   police est fournie, et le GABC ne nomme pas la sienne (Gregorio la choisit

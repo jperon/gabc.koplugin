@@ -58,6 +58,15 @@ staff_line_color = (opts) ->
     normalize_color(setting_value(STAFF_COLOR_KEY))
   color or DEFAULT_STAFF_COLOR
 
+-- Une couleur autre que le noir demande une rastérisation RGB (le rouge doit
+-- survivre au PNG) ; le noir garde le gris 8 bpp, plus léger. Le format entre
+-- dans l'empreinte pour qu'un ancien PNG gris ne soit jamais servi.
+is_colored = (color) ->
+  color and color != "#000" and color != "#000000"
+
+color_key = (color) ->
+  (color or "") .. (is_colored(color) and "/rgb" or "/gray")
+
 default_cache_dir = ->
   ok, dir = pcall (env.get!).data_dir
   if ok and dir
@@ -74,7 +83,7 @@ cache_name = (gabc, width, note, text, nabc, mode, split, staff_color) ->
     tostring nabc
     tostring(mode or "")
     split and "split" or "whole"
-    tostring(staff_color or "")
+    color_key(staff_color)
     engine_version!
   }, "\0")
   digest .. ".png"
@@ -120,8 +129,9 @@ ensure_dir = (dir) ->
   dir
 
 -- Rend un SVG (entier ou tranche) en PNG, à l'échelle zoom, largeur width.
-draw_png = (svg, width, height, zoom, path) ->
-  ok, drawn, err = pcall (env.get!).rasterize, svg, width, height, zoom, path
+-- `color` demande un PNG RGB : MuPDF/BlitBuffer reste en gris 8 bpp sinon.
+draw_png = (svg, width, height, zoom, path, color) ->
+  ok, drawn, err = pcall (env.get!).rasterize, svg, width, height, zoom, path, color
   return nil, err or tostring drawn unless ok and drawn
   drawn
 
@@ -164,10 +174,11 @@ render_png = (gabc, opts) ->
   svg_w, svg_h = engine.parse_size svg
   svg_w = width unless svg_w and svg_w > 0
   zoom = width / svg_w
+  colored = is_colored color
   ensure_dir dir
   unless split
     height = math.max 1, math.ceil svg_h * zoom
-    drawn, err = draw_png svg, width, height, zoom, path
+    drawn, err = draw_png svg, width, height, zoom, path, colored
     return nil, err unless drawn
     return path, nil
 
@@ -179,7 +190,7 @@ render_png = (gabc, opts) ->
     height = math.max 1, math.ceil (y1 - y0) * zoom
     piece = engine.svg_for_page svg, y0, y1
     slice_path = string.format "%s-%02d.png", stem, i
-    drawn, err = draw_png piece, width, height, zoom, slice_path
+    drawn, err = draw_png piece, width, height, zoom, slice_path, colored
     return nil, err unless drawn
     names[#names + 1] = slice_path\match "([^/]+)$"
   written, err = write_split_manifest path, names

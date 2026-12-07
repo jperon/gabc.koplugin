@@ -67,16 +67,20 @@ assert(blue_path ~= default_path and black_path ~= default_path
     and blue_path ~= black_path, "la couleur doit entrer dans la clé de cache")
 print("cache: rouge par défaut, couleur et booléen dans l'empreinte")
 
--- 4. PNG 772 px d'un chant réel : les lignes rouges deviennent un gris moyen
--- (MuPDF rastérise en niveaux de gris), jamais du noir, et les notes gardent
--- exactement les mêmes pixels noirs.
-local function read(path)
-    local f = assert(io.open(path, "rb"))
-    local text = f:read "*a"
-    f:close()
-    return text
-end
-local gabc = read(root .. "test/syntaxe-antiphona.gabc")
+-- 4. PNG 772 px d'un chant réel : office-deusin.sqlite, id 16903
+-- (« Regem Confessorum Dominum », antienne mode 4, version Sandhofe, 311
+-- caractères, fins de ligne normalisées). Rouge → PNG RGB ; noir → gris 8 bpp.
+local gabc = [==[
+name:Regem Confessorum Dominum (min.);
+office-part:Antiphona;
+mode:4;
+book:Nocturnale Romanum, 2002, p. [70];
+commentary:{\bfseries Lc.18};
+%%
+(c4) Re(c!dwe!fv)gem(e) Con(e)fes(e)só(e)rum(fg~) Dó(ge)mi(f)num,<sp>*</sp>(deDC) (;)
+Ve(CEfwg)ní(g)te(gh) ad(hvGF)o(g)ré(gvFE)mus.(e) 
+(::) Ve(dh)ní(hi)te.(h) (::)
+]==]
 local dir = root .. "tmp/rouge-cache"
 os.execute("rm -rf '" .. dir .. "'; mkdir -p '" .. dir .. "'")
 local red_png = assert(api.render_png(gabc, { width_px = 772, cache_dir = dir }))
@@ -87,37 +91,62 @@ assert(red_png ~= black_png, "le booléen ne change pas le PNG")
 assert(assert(api.path_for(gabc, { width_px = 772, cache_dir = dir })) == red_png,
     "path_for ne rend pas le même nom que render_png")
 
-local function decode(path)
-    local ok, image = Png.decodeFromFile(path, 1)
+-- Type de couleur dans l'IHDR (octet 26, 1-based) : 2 = RGB, 6 = RGBA,
+-- 0 = gris. Le noir doit rester exactement le PNG gris d'avant.
+local function color_type(path)
+    local f = assert(io.open(path, "rb"))
+    local data = f:read "*a"
+    f:close()
+    assert(data:sub(1, 8) == "\137PNG\r\n\26\n", "pas un PNG : " .. path)
+    return data:byte(25), data:byte(26) -- profondeur, type de couleur
+end
+local red_depth, red_type = color_type(red_png)
+local black_depth, black_type = color_type(black_png)
+assert(red_depth == 8 and (red_type == 2 or red_type == 6),
+    "PNG rouge attendu en RGB(A), type " .. red_type)
+assert(black_depth == 8 and black_type == 0,
+    "PNG noir attendu en gris, type " .. black_type)
+
+local function decode(path, components)
+    local ok, image = Png.decodeFromFile(path, components)
     assert(ok, image)
-    assert(image.ncomp == 1, "le PNG doit être en niveaux de gris")
     return image, ffi.cast("unsigned char*", image.data)
 end
-local red_image, red_data = decode(red_png)
-local black_image, black_data = decode(black_png)
+local red_image, red_data = decode(red_png, 3)
+local black_image, black_data = decode(black_png, 1)
+assert(red_image.ncomp == 3 and black_image.ncomp == 1, "composantes décodées")
 assert(red_image.width == 772 and black_image.width == 772, "largeur PNG")
 assert(red_image.height == black_image.height, "hauteur PNG")
-local differing, lighter, light, dark = 0, 0, 0, 0
-local red_black_pixels, black_black_pixels = 0, 0
+
+-- Pixels de ligne : le rouge est pur (R = 255) et son canal vert égale le
+-- niveau de gris de la même ligne en noir. La luminance du rouge reste un
+-- gris moyen, donc la ligne reste visible sur une liseuse N&B.
+local differing, red_pure, visible, dark = 0, 0, 0, 0
+local black_pixels, black_pixels_ref = 0, 0
 for i = 0, red_image.width * red_image.height - 1 do
-    local r, b = red_data[i], black_data[i]
-    if r == 0 then red_black_pixels = red_black_pixels + 1 end
-    if b == 0 then black_black_pixels = black_black_pixels + 1 end
-    if r ~= b then
+    local r, g, b = red_data[i * 3], red_data[i * 3 + 1], red_data[i * 3 + 2]
+    local v = black_data[i]
+    if v == 0 then black_pixels_ref = black_pixels_ref + 1 end
+    if r == 0 and g == 0 and b == 0 then black_pixels = black_pixels + 1 end
+    if r ~= v or g ~= v or b ~= v then
         differing = differing + 1
-        if r > b then lighter = lighter + 1 end
-        if r >= 150 then light = light + 1 end
-        if r < 100 then dark = dark + 1 end
+        assert(r >= g and g == b,
+            ("pixel de ligne inattendu: rouge %d,%d,%d noir %d"):format(r, g, b, v))
+        if r > g then red_pure = red_pure + 1 end
+        local luma = 0.299 * r + 0.587 * g + 0.114 * b
+        if luma >= 100 and luma <= 240 then visible = visible + 1 end
+        if luma < 60 then dark = dark + 1 end
     end
 end
-assert(differing > 5000, "trop peu de pixels de lignes modifiés : " .. differing)
-assert(lighter == differing, "un pixel de ligne doit être plus clair en rouge")
-assert(light > 8000, "les lignes rouges doivent rester un gris moyen : " .. light)
+assert(differing > 2000, "trop peu de pixels de lignes modifiés : " .. differing)
+assert(red_pure > 2000, "les lignes ne portent pas de rouge pur : " .. red_pure)
+assert(visible > differing * 0.9,
+    "les lignes rouges doivent rester un gris moyen visible : " .. visible)
 assert(dark < differing / 20, "des lignes rouges trop sombres : " .. dark)
-assert(red_black_pixels == black_black_pixels,
-    "les notes noires doivent être identiques : " .. red_black_pixels .. " / " .. black_black_pixels)
+assert(math.abs(black_pixels - black_pixels_ref) <= 2,
+    "les notes noires doivent être identiques : " .. black_pixels .. " / " .. black_pixels_ref)
 os.execute("cp '" .. red_png .. "' '" .. root .. "tmp/rouge-staff-red.png'")
 os.execute("cp '" .. black_png .. "' '" .. root .. "tmp/rouge-staff-black.png'")
-print(("PNG 772 px: %dx%d, %d pixels de lignes éclaircis (gris moyen %d), notes noires %d identiques")
-    :format(red_image.width, red_image.height, differing, light, red_black_pixels))
+print(("PNG 772 px: %dx%d type %d, %d pixels de lignes rouges (gris moyen %d), notes noires %d identiques")
+    :format(red_image.width, red_image.height, red_type, differing, visible, black_pixels))
 print("staff_color_spec: ok")

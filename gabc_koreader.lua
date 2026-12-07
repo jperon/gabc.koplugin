@@ -64,7 +64,7 @@ local M = {
     end)
     return ok, ok and nil or tostring(err)
   end,
-  rasterize = function(svg, width, height, zoom, path)
+  rasterize = function(svg, width, height, zoom, path, color)
     local ok, modules = pcall(function()
       require("ffi/loadlib")
       return {
@@ -84,7 +84,7 @@ local M = {
     local bb = nil
     local err
     ok, err = pcall(function()
-      doc:setColorRendering(false)
+      doc:setColorRendering(color == true)
       page = doc:openPage(1)
       local dc = modules.drawcontext.new()
       dc:setZoom(zoom)

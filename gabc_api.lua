@@ -67,6 +67,14 @@ staff_line_color = function(opts)
   local color = normalize_color(opts.staff_line_color) or normalize_color(setting_value(STAFF_COLOR_KEY))
   return color or DEFAULT_STAFF_COLOR
 end
+local is_colored
+is_colored = function(color)
+  return color and color ~= "#000" and color ~= "#000000"
+end
+local color_key
+color_key = function(color)
+  return (color or "") .. (is_colored(color) and "/rgb" or "/gray")
+end
 local default_cache_dir
 default_cache_dir = function()
   local ok, dir = pcall((env.get()).data_dir)
@@ -86,7 +94,7 @@ cache_name = function(gabc, width, note, text, nabc, mode, split, staff_color)
     tostring(nabc),
     tostring(mode or ""),
     split and "split" or "whole",
-    tostring(staff_color or ""),
+    color_key(staff_color),
     engine_version()
   }, "\0"))
   return digest .. ".png"
@@ -162,8 +170,8 @@ ensure_dir = function(dir)
   return dir
 end
 local draw_png
-draw_png = function(svg, width, height, zoom, path)
-  local ok, drawn, err = pcall((env.get()).rasterize, svg, width, height, zoom, path)
+draw_png = function(svg, width, height, zoom, path, color)
+  local ok, drawn, err = pcall((env.get()).rasterize, svg, width, height, zoom, path, color)
   if not (ok and drawn) then
     return nil, err or tostring(drawn)
   end
@@ -217,10 +225,11 @@ render_png = function(gabc, opts)
     svg_w = width
   end
   local zoom = width / svg_w
+  local colored = is_colored(color)
   ensure_dir(dir)
   if not (split) then
     local height = math.max(1, math.ceil(svg_h * zoom))
-    local drawn, err = draw_png(svg, width, height, zoom, path)
+    local drawn, err = draw_png(svg, width, height, zoom, path, colored)
     if not (drawn) then
       return nil, err
     end
@@ -234,7 +243,7 @@ render_png = function(gabc, opts)
     local height = math.max(1, math.ceil((y1 - y0) * zoom))
     local piece = engine.svg_for_page(svg, y0, y1)
     local slice_path = string.format("%s-%02d.png", stem, i)
-    local drawn, err = draw_png(piece, width, height, zoom, slice_path)
+    local drawn, err = draw_png(piece, width, height, zoom, slice_path, colored)
     if not (drawn) then
       return nil, err
     end

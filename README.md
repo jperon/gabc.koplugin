@@ -80,7 +80,9 @@ dans `Trapper:dismissableRunInSubprocess(...)`. Le sous-processus doit recevoir
 `split_lines`, `mode`, `staff_line_red` (booléen, défaut vrai) et
 `staff_line_color` (hex, défaut `#ff0000`). Sans `split_lines`, une image pour
 tout le score ; avec `split_lines = true`, une liste ordonnée d'images, une par
-système. Le PNG est en niveaux de gris sur fond blanc, nommé d'après
+système. Le PNG est en niveaux de gris sur fond blanc quand les lignes sont
+noires, en RGB(A) sinon (le rouge des lignes doit survivre à la
+rastérisation) ; il est nommé d'après
 `sha1(gabc, largeur, échelles, mode, découpe, couleur des lignes, version du
 moteur)` : un second appel identique ne regrave rien.
 
