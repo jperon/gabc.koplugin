@@ -347,14 +347,17 @@ style_properties = function(style)
 end
 local font_size
 font_size = function(attrs, properties, inherited)
-  local value = attribute(attrs, "font-size")
+  local value = properties["font-size"]
   if not (value) then
-    value = properties["font-size"]
+    value = attribute(attrs, "font-size")
   end
   if not (value) then
     return inherited
   end
   local number = tonumber(value)
+  if not (number) then
+    number = tonumber(value:match("^%s*([%-%d%.]+)"))
+  end
   if not (number) then
     return inherited
   end

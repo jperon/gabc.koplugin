@@ -314,12 +314,15 @@ style_properties = (style) ->
     properties[key] = value if key
   properties
 
--- Taille de police d'un fragment : attribut, puis style, puis héritage.
+-- Taille de police d'un fragment : style (il prime sur l'attribut, comme en
+-- SVG/CSS), puis attribut, puis héritage. « px » est une taille absolue ;
+-- « % » et « em » sont relatives à la taille héritée.
 font_size = (attrs, properties, inherited) ->
-  value = attribute attrs, "font-size"
-  value = properties["font-size"] unless value
+  value = properties["font-size"]
+  value = attribute attrs, "font-size" unless value
   return inherited unless value
   number = tonumber value
+  number = tonumber(value\match "^%s*([%-%d%.]+)") unless number
   return inherited unless number
   if value\match "%%%s*$"
     inherited * number / 100
