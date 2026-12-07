@@ -372,3 +372,22 @@ Modification exacte à faire dans breviarium (non faite ici) :
    `seg = entry and db\lookup_incipit entry.id, u.incipit_ending`,
    `gabc = (seg and seg.gabc) or tones.fixed u.key, { ending: u.incipit_ending }`.
    Un `tones.fixed` nil laisse la pièce en texte, comme aujourd'hui.
+
+### Correctif J6 — notes creuses des versets psalmodiques (2026-12-07)
+
+Dans le GABC de `psalm_verse`, `r` (punctum cavum) sortait sur toutes les
+occurrences des jetons ouverts de la médiante et de la terminaison, y compris
+la note obligatoire et le ténor répété : Ps 14 v. 1 en 4E donnait
+`quis(hr) ha(hr)… ná(hr)` et `mon(hr)`, en 8G `quis(jr)… mon(jr)`.
+`apply_cadence` ne garde `r` que sur une syllabe de la cadence qui n'est pas
+une préparation fixe de la formule : la note flexible voisine de l'accent
+(rôle accent) ou la syllabe post-accent surnuméraire d'un proparoxyton
+(dactyle), selon la convention des livres de Solesmes où la syllabe ajoutée
+est la creuse (jgabc marque de même `[ocba]` sur `pár(gr)` de `párvulis` 4E,
+`psalmtone.js` l. 833/905). La récitation (rôle ténor), les préparations fixes,
+l'intonation, la flexe et la note finale restent pleines (`note_of`,
+`in_cadence`). Spécs dans `test/euouae_spec.lua` : spondaïque (aucune creuse),
+Ps 112 v. 1 en 8G (`Dóminum` médiante → `mi(jr)`, `Dómini` terminaison →
+`mi(gr)`), `párvulis` 4E (`pár(gr)`), `fília Dóminus` 4g (une creuse, sur Dó,
+pas sur les préparations), Ps 14 v. 1 en 4E et 8G (aucune creuse).
+`euouae_spec` 64/64, `tones_spec` 182/182.
