@@ -3,6 +3,7 @@ do
   local _obj_0 = require("gabc_norm")
   normalize_text, text_key = _obj_0.normalize_text, _obj_0.text_key
 end
+local env = require("gabc_env")
 local SCHEMA_VERSION = "1"
 local CANDIDATES = [[SELECT c.id, c.version, c.mode, c.gabc, c.proofread
 FROM matches m
@@ -241,15 +242,11 @@ segment_rank = function(candidate, prefs, condition)
 end
 local M = { }
 M.open = function(db_path)
-  local ok, loaded = pcall(function()
-    require("ffi/loadlib")
-    return require("lua-ljsqlite3/init")
-  end)
+  local deps = env.get()
+  local ok, db = pcall(deps.open_db, db_path)
   if not (ok) then
-    return nil, "SQLite indisponible : " .. tostring(loaded)
+    return nil, "SQLite indisponible : " .. tostring(db)
   end
-  local db
-  ok, db = pcall(loaded.open, db_path, "ro")
   if not (ok) then
     return nil, "impossible d'ouvrir " .. tostring(db_path .. " : " .. tostring(db))
   end

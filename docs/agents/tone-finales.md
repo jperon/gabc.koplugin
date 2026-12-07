@@ -1,0 +1,104 @@
+# Tables de tons — différences d'antiennes (J3 corrigé)
+
+## Où est stockée la différence
+
+La différence d'une antienne n'est **pas** sa dernière note : c'est le label
+imprimé à côté du psaume, stocké dans la **clef `annotation:` de l'en-tête
+GABC** (`chants.gabc`), en général dans le second bloc d'en-tête, après le
+premier `%%`. Le mode vient de la colonne `chants.mode`. Exemples relevés dans
+`gregobase-office.sqlite` (lecture seule) :
+
+| id | mode | en-tête | différence |
+| ---: | ---: | :--- | :--- |
+| 10704 | 7 | `annotation: 7c;` | `7c` |
+| 14387 | 1 | `annotation: 1g2;` | `1g2` |
+| 10703 | 8 | `annotation: 8g;` | `8g` |
+| 10752 | 2 | `annotation: 2*a;` | `2a` (ton II* monastique) |
+
+Il n'existe pas de colonne dédiée à la différence. `office-part`
+(ex. `office-part: Laudes Ant 3`) numérote l'antienne dans l'office ; ce n'est
+pas une différence. Les chiffres seuls (`annotation: 8;`), `Ant`, `Resp`,
+`Psall.` et les chiffres romains sont des rubriques, pas des différences.
+
+## Mesure
+
+`luajit dev-tools/differences.lua [base] [sortie.tsv]` (MoonScript compilé,
+`gabc_sqlite_cli` en `mode=ro`, `hex(gabc)` pour éviter l'emballage `unistr`
+de `sqlite3 -quote` sur les noms non ASCII). Résultat versionné dans
+`test/fixtures/differences.tsv` : `mode`, différence, occurrences, id
+d'exemple, annotation brute, présence dans `gabc_tones`.
+
+- 6 243 chants au total, 6 030 en mode 1–8, **520 portant une `annotation:`** ;
+- **481** annotés d'une différence canonique (`mode + lettre + suffixe`) ;
+- **28 valeurs distinctes**, dont **25 déjà couvertes** par `gabc_tones`
+  (comparaison insensible à la casse : `8g` = `8G`, `4e` = `4E`) ;
+- **3 valeurs absentes**, sur 4 chants : `1g4`, `6c`, `7at` ;
+- 39 annotations non canoniques : 15 combinaisons `2*-4a` (13) et `2*-4d` (2),
+  24 rubriques ou numéros de mode seuls, sans formule imprimée correspondante.
+
+La table complète des 28 valeurs lue par `test/differences_spec.lua` :
+
+| mode | différences (occurrences) |
+| ---: | :--- |
+| 1 | a (6), a2 (7), d (5), d2 (13), f (43), g (48), g2 (2), g3 (2), **g4 (1)** |
+| 2 | **a (25)**, **c (1)**, d (33) |
+| 3 | a (17), a2 (3), b (1), g (3) |
+| 4 | e (25) |
+| 5 | a (16) |
+| 6 | **c (2)**, f (13) |
+| 7 | **at (1)**, a (31), c (12), c2 (7), d (9) |
+| 8 | c (20), g (123), **g2 (12)** |
+
+## Ajouts (formule imprimée dans une source citée)
+
+Trois seulement ont été ajoutés ; chaque `source` de `gabc_tones.moon` porte
+l'id ou la page de la source imprimée.
+
+| différence | occ. | annotation | formule | source imprimée |
+| :--- | ---: | :--- | :--- | :--- |
+| `2a` | 25 | `2*a` | `hr g er 'ef f.` | GregoBase **18355**, *Tonus II\**, alt **a [d]** (Antiphonale Romanum II, 2009, p. 739) ; jgabc `g_tones['2. monasticus']`, psalmtone.js l. 121–125 |
+| `2c` | 1 | `2*c` | `i i i 'ihr h.` | GregoBase **18354**, *Tonus II\**, alt **c [f]** (Antiphonale Romanum II, 2009, p. 739) |
+| `8g2` | 12 | `8g2` | `jr i j 'h gr gh..` | GregoBase **18362**, *Tonus VIII*, alt **g2** ; jgabc `g_tones['8.'].terminations['G*']`, l. 208 ; LU p. 117 |
+
+`2a` et `8g2` reprennent des formules déjà présentes sous d'autres noms
+(`--monasticus`, `G*`) : l'ajout n'invente aucune mélodie, il publie le nom
+imprimé. `2c` est transcrit depuis les notes mêmes de l'alternative `c [f]` du
+ton II* de GregoBase. Les noms `2a`, `2c`, `8g2` sont acceptés par
+`gabc_tones.resolve` et `psalm_verse` (suffixe numérique inclus).
+
+## Non trouvés — repli actuel, sans formule
+
+Ces valeurs restent **absentes** de `gabc_tones` : aucune formule imprimée
+n'a été trouvée sous ce nom dans les sources consultées. Un appel avec une de
+ces différences renvoie `différence inconnue` (repli explicite), pas une
+cadence inventée.
+
+| différence | occ. | id | annotation | recherche négative |
+| :--- | ---: | ---: | :--- | :--- |
+| `1g4` | 1 | 11681 | `1g4` | GregoBase 18352 et LU p. 113 publient `g`, `g2`, `g3` (jgabc `1.g`, `1.g2`, `1.g3`) ; pas de `g4` |
+| `6c` | 2 | 14679 | `6c` | GregoBase 18360 et LU p. 116 ne publient que `f [c]`, où `[c]` est la hauteur, pas une différence `c` |
+| `7at` | 1 | 11482 | `7at` | GregoBase 18361 et LU p. 116 publient `a`, `b`, `c`, `c2`, `d` ; pas de `at` |
+| `2*-4a` | 13 | 11415 | `2*-4a` | combinaison de tons, pas un label de différence isolé ; aucune formule imprimée sous ce nom |
+| `2*-4d` | 2 | — | `2*-4d` | idem |
+
+## Sources
+
+- *Liber Usualis*, 1961/1962, « The Eight Tones of the Psalms », pp. 112–117,
+  `~/Musique/Gregorien/liber-usualis-1961.pdf` (couche texte, lecture seule) :
+  pages PDF 224–229 vérifiées pour les rubriques « First Tone » à « Eighth
+  Tone » ; les hauteurs des notes ne sont pas extractibles de la couche texte.
+- GregoBase, *Toni Communes* 18352–18366 (`~/Musique/Gregorien/gabc/data/gregobase.sqlite`,
+  lecture seule) : les `<alt><c><b>…</b>` des chants 18352–18362 portent les
+  noms imprimés des différences et leurs notes GABC ; `sources` donne les pages
+  de l'*Antiphonale Romanum II* (p. 738–740) et de l'*Antiphonale monasticum I*
+  (p. 510–511).
+- [bbloomf/jgabc](https://github.com/bbloomf/jgabc), `psalmtone.js`, table
+  `g_tones` l. 100–240 (licence Unlicense) : `1.g2`, `2. monasticus`,
+  `8.G*`, `7.c` etc.
+- *Antiphonale Monasticum*, `~/Musique/Gregorien/AntiphonaleMonasticum.pdf` :
+  les toni communes y sont imprimés p. 510–511 (mention repris par GregoBase
+  18352–18353) ; aucune différence supplémentaire n'a pu y être lue.
+
+**Règle retenue** : la dernière note d'une antienne n'est pas la cadence finale
+du psaume. Seule une formule imprimée, citée avec un id ou une page, peut entrer
+dans `gabc_tones` ; sinon la différence reste absente et est listée ici.

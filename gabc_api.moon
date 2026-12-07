@@ -2,8 +2,7 @@
 -- Trapper\dismissableRunInSubprocess) : aucun widget, aucune fenêtre, aucun
 -- accès à l'UI. Le rendu passe par gabc_engine, exactement comme le viewer.
 
-import sha1 from require "ffi/sha2"
-lfs = require "libs/libkoreader-lfs"
+env = require "gabc_env"
 
 NOTE_KEY = "gabc_note_scale"
 TEXT_KEY = "gabc_text_scale"
@@ -26,24 +25,22 @@ engine_version = ->
 
 setting_factor = (key, lo, hi) ->
   value = nil
-  settings = _G.G_reader_settings
-  if settings and settings.readSetting
-    ok, read = pcall settings.readSetting, settings, key
-    value = read if ok
+  ok, read = pcall (env.get!).read_setting, key
+  value = read if ok
   number = tonumber value
   number = 100 unless number
   number = math.max lo, math.min hi, number
   number / 100
 
 default_cache_dir = ->
-  ok, DataStorage = pcall require, "datastorage"
-  if ok and DataStorage and DataStorage.getDataDir
-    (DataStorage\getDataDir!) .. "/cache/gabc"
+  ok, dir = pcall (env.get!).data_dir
+  if ok and dir
+    dir
   else
     "tmp/api-cache"
 
 cache_name = (gabc, width, note, text, nabc, mode, split) ->
-  digest = sha1 table.concat({
+  digest = (env.get!).sha1 table.concat({
     gabc
     tostring width
     tostring note
@@ -88,43 +85,18 @@ write_split_manifest = (path, names) ->
 -- échoue dans un enfant de fork (Trapper\dismissableRunInSubprocess).
 ensure_dir = (dir) ->
   return dir unless dir and dir != ""
-  return dir if (lfs.attributes dir, "mode") == "directory"
+  fs = (env.get!).fs
+  return dir if fs.attributes(dir, "mode") == "directory"
   parent = dir\match "^(.*)/[^/]+$"
   ensure_dir parent if parent and parent != "" and parent != dir
-  lfs.mkdir dir unless (lfs.attributes dir, "mode") == "directory"
+  fs.mkdir dir unless fs.attributes(dir, "mode") == "directory"
   dir
 
 -- Rend un SVG (entier ou tranche) en PNG, à l'échelle zoom, largeur width.
 draw_png = (svg, width, height, zoom, path) ->
-  ok, modules = pcall ->
-    require "ffi/loadlib"
-    {
-      mupdf: require "ffi/mupdf"
-      drawcontext: require "ffi/drawcontext"
-    }
-  return nil, "MuPDF indisponible : " .. tostring modules unless ok
-  mupdf = modules.mupdf
-  drawcontext = modules.drawcontext
-  ok, doc = pcall mupdf.openDocumentFromText, svg, "svg"
-  return nil, "SVG illisible : " .. tostring doc unless ok
-  page = nil
-  bb = nil
-  ok, err = pcall ->
-    doc\setColorRendering false
-    page = doc\openPage 1
-    dc = drawcontext.new!
-    dc\setZoom zoom
-    bb = page\draw_new dc, width, height, 0, 0
-    bb\writePNG path
-  unless ok
-    bb\free! if bb
-    page\close! if page
-    doc\close!
-    return nil, "rendu PNG impossible : " .. tostring err
-  page\close!
-  doc\close!
-  bb\free!
-  true
+  ok, drawn, err = pcall (env.get!).rasterize, svg, width, height, zoom, path
+  return nil, err or tostring drawn unless ok and drawn
+  drawn
 
 -- opts.mode : mode de la pièce (p. ex. chants.mode), utilisé comme
 -- annotation au-dessus de la lettrine quand le GABC n'en porte pas.
@@ -192,11 +164,9 @@ M = {
   available: ->
     ok, engine = pcall require, "gabc_engine"
     return false, tostring engine unless ok
-    ok, loaded = pcall ->
-      require "ffi/loadlib"
-      require "ffi/mupdf"
-      require "ffi/drawcontext"
-    return false, tostring loaded unless ok
+    ok, reason = pcall (env.get!).can_rasterize
+    return false, tostring reason unless ok
+    return false, reason or "rastérisation indisponible" unless reason == true or reason == nil
     true
 
   path_for: (gabc, opts) ->
