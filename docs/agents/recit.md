@@ -425,3 +425,28 @@ rouvrir) suffit ; une correction durable serait d'ajouter une empreinte de
 gabc.koplugin à cette clé, côté breviarium. Vérifier aussi la copie déployée de
 gabc.koplugin : une version antérieure à e8db317 donne le même symptôme sans
 cache.
+
+### Correctif J7 — cadences à deux accents (2026-12-08)
+
+Audit `psalm_audit.moon` (10 dates, 364 versets) : la médiante du ton 7
+perdait son premier accent (`Dó(i)mi(i)no(i)` au lieu de `Dó(k)mi(jr)no(j)`)
+et la terminaison 5a perdait le jeton `gr` (`né(i) runt(h) nos(h)` au lieu de
+`né(i) runt(gr) nos(g)`). Cause commune dans `apply_cadence` : la
+répartition arrière n'ancrait que le **dernier** accent de la formule ; les
+jetons intermédiaires d'une cadence à deux accents cherchaient des rôles
+« préparatoire » inexistants et traversaient le premier accent, un jeton
+ouvert entre deux accents ne se répétait pas, et un jeton ouvert pouvait
+prendre la syllabe du premier accent.
+
+Correction : entre deux accents, les jetons se répartissent sur les
+syllabes intermédiaires (borne = accent le plus proche à gauche), un jeton
+ouvert y absorbe les surnuméraires (creuse seulement sur la voisine de
+l'accent précédent), un jeton sans préparation consomme la syllabe courante,
+et un jeton ouvert sans place n'en consomme aucune (jgabc, `++si`).
+
+Mesure avant (e8ab09b) / après, mêmes 10 dates : (a) 305 ok / 19 écarts →
+**321 / 3** ; (b) 328 / 11 → **328 / 11** (inchangé : 1 dernière plus courte,
+10 plus longues) ; (c) 285 / 79 → **353 / 11** ; EUOUAE non appariée 40 et
+tons en repli 22 inchangés. Aucun cas nouveau. Restent en (a) deux préfixes
+non chantés et une note manquante (1D2) ; en (c) des médiantes de cantiques
+dont le membre est plus court que la formule (Magnificat, Benedictus).
