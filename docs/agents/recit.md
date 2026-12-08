@@ -391,3 +391,37 @@ Ps 112 v. 1 en 8G (`Dóminum` médiante → `mi(jr)`, `Dómini` terminaison →
 `mi(gr)`), `párvulis` 4E (`pár(gr)`), `fília Dóminus` 4g (une creuse, sur Dó,
 pas sur les préparations), Ps 14 v. 1 en 4E et 8G (aucune creuse).
 `euouae_spec` 64/64, `tones_spec` 182/182.
+
+### Complies du 2026-12-08, Ps 90 v. 1 et Ps 133 v. 1 : le gr manquant venait d'un office en cache
+
+Contexte réel de l'office de l'Immaculée Conception : l'antienne des Complies
+est « Miserére mihi », GregoBase **1896** (mode 8, clef c4, EUOUAE
+`j j i j h g`, différence `G`, terminaison `jr i j 'h gr g.`, LU 1961 p. 264 &
+266, Lib. ant. 1960 p. 56 & 58). `gabc_lookup` l'apparie sur
+`gregobase-office.sqlite` ; `psalmodia.tone` en tire `8G` (différence `G`,
+EUOUAE appariée) et `cantus_support.makePsalmChant` appelle
+`psalm_verse(texte, "8G", { intone, difference = "G", euouae = GABC de
+l'antienne })`.
+
+Mesure de la chaîne réelle (`psalmodia.cleanVerse`, `psalmodia.tone`,
+`gabc_tones`, textes de l'office du jour) :
+
+| verset | avant (954bdee) | après (e8db317) |
+| --- | --- | --- |
+| Ps 90 v. 1, « commorábitur » | `com(i) mo(j) rá(h) bi(j) tur.(g)` | `com(i) mo(j) rá(h) bi(gr) tur.(g)` |
+| Ps 133 v. 1, « Dómini » | `ser(i) vi(j) Dó(h) mi(j) ni.(g)` | `ser(i) vi(j) Dó(h) mi(gr) ni.(g)` |
+
+La capture de la liseuse est exactement la colonne « avant ». Aucun cache de
+tons persistant n'existe dans breviarium (`tones_cache` est local à un rendu)
+et l'unique chemin des versets de psaume passe bien par `psalm_verse` avec
+`euouae` : le `gr` sort de `euouae_termination` dès que le code de
+gabc.koplugin est celui d'e8db317. Si l'affichage reste ancien, c'est l'office
+HTML déjà généré qui est réutilisé : la clé de cache de
+`cantus_support.cacheKey` contient la méta de la base gabc, les réglages et la
+police, mais pas l'identité du code de gabc.koplugin, et
+`office_cache.pluginFingerprint` n'empreinte que les sources de breviarium.
+Régénérer l'office (ou supprimer `breviarium/office/<date>-cantus.html` puis le
+rouvrir) suffit ; une correction durable serait d'ajouter une empreinte de
+gabc.koplugin à cette clé, côté breviarium. Vérifier aussi la copie déployée de
+gabc.koplugin : une version antérieure à e8db317 donne le même symptôme sans
+cache.
