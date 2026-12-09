@@ -75,17 +75,20 @@ Texte de base 60 px, `initial-style: 2`, LinLibertine_DR.otf :
 ## Signes d'office ℣/℟ (2026-12-09)
 
 `<sp>V/</sp>.`/`<sp>R/</sp>.` (notation GABC standard) et les ℣/℟ littéraux
-(y compris via l'échappement `$`) sont dessinés par `gabc_font` avec la police
-du texte : le glyphe U+2123/U+211F quand elle l'a (Noto Serif l'a, plage
-2100-215f), sinon la lettre V/R barrée d'un trait horizontal, comme les
-VBar/RBar de Gregorio (Nimbus, police MuPDF par défaut, ne les a pas). La
-police de signes d'exsurge (« Exsurge Characters »), qui n'est pas livrée
-avec le plugin, écrit `v`/`r` : `map_office_sign` les ramène à ℣/℟ avant la
-mesure et le tracé. L'avance est celle de la lettre (la barre ne l'élargit
-pas), et le signe ne prend jamais la place d'une lettrine.
+(y compris via l'échappement `$`) sont dessinés par `gabc_font` : la police
+du texte les dessine quand elle a U+2123/U+211F (Noto Serif les a, plage
+2100-215f). Sinon leur contour vient de la police de repli d'office, Noto
+Serif (`noto/NotoSerif-Regular.ttf`, livrée avec KOReader sur Kobo comme sur
+Android ; FreeSerif, NotoSans puis FreeSans si elle manque), chargée par le
+même mécanisme FreeType que le texte, mise à l'échelle de la police du texte
+et posée sur la ligne de base comme une lettre. Aucune barre n'est dessinée à
+la main. L'avance est celle du glyphe de repli à l'échelle. La police de
+signes d'exsurge (« Exsurge Characters »), qui n'est pas livrée avec le
+plugin, écrit `v`/`r` : `map_office_sign` les ramène à ℣/℟ avant la mesure et
+le tracé. Le signe ne prend jamais la place d'une lettrine.
 
-Vérification : `test/office_signs_spec.lua` (glyphe réel, composition avec
-barre, `<sp>V/</sp>`/`<sp>R/</sp>` et `a/` inchangé).
+Vérification : `test/office_signs_spec.lua` (glyphe réel, police de repli,
+`<sp>V/</sp>`/`<sp>R/</sp>` et `a/` inchangé).
 
 ## Vérification
 

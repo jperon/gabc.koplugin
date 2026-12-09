@@ -1,8 +1,10 @@
 -- Signes d'office ℣ (U+2123) / ℟ (U+211F) : la police du texte les dessine
--- quand elle les a ; sinon gabc_font trace la lettre V/R et la barre. La
--- notation GABC standard <sp>V/</sp>/<sp>R/</sp> arrive ici comme « V. »/« R. »
--- dans la police de signes d'exsurge (absente du plugin) : elle doit donner
--- exactement le même dessin que les caractères Unicode.
+-- quand elle les a ; sinon gabc_font prend leur contour dans la police de
+-- repli d'office (Noto Serif), à l'échelle et sur la ligne de base, sans
+-- jamais barrer une lettre. La notation GABC standard <sp>V/</sp>/<sp>R/</sp>
+-- arrive ici comme « V. »/« R. » dans la police de signes d'exsurge (absente
+-- du plugin) : elle doit donner exactement le même dessin que les caractères
+-- Unicode.
 require "ffi/loadlib"
 local Font = require "gabc_font"
 
@@ -26,24 +28,31 @@ local function contours(d)
     return n
 end
 
--- Nimbus (police MuPDF) n'a ni ℣ ni ℟ : c'est le cas « aucune police ne les
--- a », où le signe doit rester lisible (V/R barré), à la largeur de V/R.
+-- Nimbus (police MuPDF) n'a ni ℣ ni ℟ : le contour vient de la police de
+-- repli d'office (Noto Serif), à l'échelle de la police du texte. Aucune
+-- barre n'est ajoutée, et l'avance est celle du glyphe de repli à l'échelle.
 local nimbus_font = load(nimbus, "Nimbus")
-for _, pair in ipairs { { "℣", "V" }, { "℟", "R" } } do
-    local sign, letter = pair[1], pair[2]
-    local measure = nimbus_font.dictionary.Regular
-    assert(measure.layout(sign).advanceWidth == measure.layout(letter).advanceWidth,
-        sign .. " : avance différente de " .. letter)
-    local sign_d, letter_d = outline(nimbus_font, sign), outline(nimbus_font, letter)
-    assert(sign_d:sub(1, #letter_d) == letter_d,
-        sign .. " : la lettre " .. letter .. " n'est pas reprise telle quelle")
-    assert(contours(sign_d) == contours(letter_d) + 1,
-        sign .. " : barre absente (contours " .. contours(sign_d) .. ")")
+local noto_font = load(noto, "Noto Serif")
+local nimbus_measure = nimbus_font.dictionary.Regular
+local noto_measure = noto_font.dictionary.Regular
+local scale = nimbus_measure.unitsPerEm / noto_measure.unitsPerEm
+for _, sign in ipairs { "℣", "℟" } do
+    local advance = nimbus_measure.layout(sign).advanceWidth
+    local expected = noto_measure.layout(sign).advanceWidth * scale
+    assert(math.abs(advance - expected) < 0.01,
+        sign .. " : avance " .. advance .. " au lieu de " .. expected)
+    local sign_d, noto_d = outline(nimbus_font, sign), outline(noto_font, sign)
+    assert(sign_d ~= "", sign .. " : tracé vide")
+    assert(contours(sign_d) == contours(noto_d),
+        sign .. " : contours " .. contours(sign_d) .. " au lieu de " .. contours(noto_d))
+    assert(sign_d == noto_d,
+        sign .. " : le contour de repli doit être le glyphe réel, à la même échelle")
+    assert(sign_d ~= outline(nimbus_font, sign == "℣" and "V" or "R"),
+        sign .. " : la lettre ne doit pas remplacer le signe")
 end
 
--- Noto Serif a les vrais glyphes : ils sont dessinés tels quels, sans barre
--- ajoutée (le nombre de contours reste celui de la police).
-local noto_font = load(noto, "Noto Serif")
+-- Noto Serif a les vrais glyphes : ils sont dessinés tels quels (le nombre de
+-- contours reste celui de la police).
 for _, sign in ipairs { "℣", "℟" } do
     local d = outline(noto_font, sign)
     assert(d ~= "", sign .. " : tracé vide")
@@ -70,4 +79,4 @@ end
 assert(span_path(nimbus_font, [[font-family: 'Exsurge Characters';]], "a.") ==
     span_path(nimbus_font, nil, "a."), "a/ ne doit pas devenir un signe d'office")
 
-print("office_signs: glyphe réel, lettre barrée et <sp>V/</sp>/<sp>R/</sp> OK")
+print("office_signs: glyphe réel, police de repli et <sp>V/</sp>/<sp>R/</sp> OK")

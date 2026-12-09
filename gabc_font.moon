@@ -47,12 +47,27 @@ BASE_TEXT_SIZE = 18
 STYLES = { "Regular", "Italic", "Bold", "BoldItalic" }
 
 -- Signes d'office ℣ (U+2123) et ℟ (U+211F). La police du texte les dessine
--- quand elle les a ; sinon on trace sa lettre V/R et on la barre, comme les
--- VBar/RBar de Gregorio : le signe ne dépend jamais de la police de l'office.
+-- quand elle les a ; sinon leur contour vient de la police de repli d'office,
+-- à l'échelle du texte et posé sur la ligne de base comme une lettre. Aucune
+-- barre n'est dessinée à la main : le signe ne dépend jamais de la police de
+-- l'office.
 OFFICE_SIGNS = {
-  [0x2123]: { letter: 0x56 }  -- ℣ -> V
-  [0x211F]: { letter: 0x52 }  -- ℟ -> R
+  [0x2123]: true  -- ℣
+  [0x211F]: true  -- ℟
 }
+
+-- Police de repli des signes d'office : Noto Serif, livrée avec KOReader sur
+-- Kobo comme sur Android, a U+2123 et U+211F. Les entrées suivantes ne
+-- servent qu'aux installations amputées : mêmes signes, aussi livrés.
+OFFICE_FALLBACK_FONTS = {
+  "noto/NotoSerif-Regular.ttf"
+  "freefont/FreeSerif.ttf"
+  "noto/NotoSans-Regular.ttf"
+  "freefont/FreeSans.ttf"
+}
+
+-- Face de repli (chargée une fois), ou false si aucune police ne convient.
+OfficeFallback = nil
 
 -- Épaisseur du gras synthétique, en fraction de l'em (2 %). Le trait est
 -- centré sur le contour : chaque glyphe élargit l'avance d'une épaisseur.
@@ -204,27 +219,27 @@ contour_path = (outline, first, last, transform) ->
   out[#out + 1] = "Z"
   table.concat out, " "
 
--- Barre d'un signe d'office composé (℣/℟ absent de la police) : trait
--- horizontal traversant la lettre V/R à mi-hauteur de son encre, comme les
--- VBar/RBar de Gregorio. Les métriques sont celles du glyphe chargé,
--- ramenées dans les unités de la police principale par `factor`.
-office_bar = (transform, metrics, factor, units_per_em) ->
-  width = tonumber(metrics.width) * factor
-  height = tonumber(metrics.height) * factor
-  bearing_x = tonumber(metrics.horiBearingX) * factor
-  bearing_y = tonumber(metrics.horiBearingY) * factor
-  thickness = math.max height * 0.08, units_per_em * 0.035
-  half = thickness / 2
-  mid = bearing_y - height * 0.55
-  x0 = bearing_x
-  x1 = bearing_x + width
-  table.concat {
-    "M" .. transform(x0, mid - half)
-    "L" .. transform(x1, mid - half)
-    "L" .. transform(x1, mid + half)
-    "L" .. transform(x0, mid + half)
-    "Z"
-  }, " "
+-- Face de repli des signes d'office (Noto Serif par défaut), chargée une
+-- seule fois. Seule une police qui dessine réellement U+2123 et U+211F est
+-- retenue ; sinon false, et le signe absent garde le glyphe .notdef.
+office_fallback = ->
+  return OfficeFallback if OfficeFallback ~= nil
+  OfficeFallback = false
+  dir = font_dir!
+  return false unless dir
+  ft = ffi.loadlib "freetype", "6"
+  for name in *OFFICE_FALLBACK_FONTS
+    path = dir .. "/" .. name
+    f = io.open path, "rb"
+    continue unless f
+    f\close!
+    ok, loaded = pcall load_face, path, 0
+    continue unless ok and loaded
+    if ft.FT_Get_Char_Index(loaded.face, 0x2123) != 0 and
+        ft.FT_Get_Char_Index(loaded.face, 0x211F) != 0
+      OfficeFallback = loaded
+      break
+  OfficeFallback
 
 new_measure_font = (path, index) ->
   loaded = load_face path, index
@@ -241,40 +256,54 @@ new_measure_font = (path, index) ->
       0
   units_per_em = tonumber face.units_per_EM
   units_per_em = 1000 if units_per_em == 0
-  -- Point de code à charger pour `cp` dans `face` : le signe d'office lui-même
-  -- si la police le dessine, sinon sa lettre (V/R), que `outline` barre.
-  office_codepoint = (cp) ->
-    sign = OFFICE_SIGNS[cp]
-    return cp, false unless sign
-    return cp, false if ft.FT_Get_Char_Index(face, cp) != 0
-    sign.letter, true
+  -- Face et facteur d'échelle pour un signe d'office absent de la police
+  -- principale : la police de repli d'office, dont les unités sont ramenées à
+  -- celles de la police principale. nil quand la police principale dessine
+  -- le signe (ou quand ce n'est pas un signe d'office).
+  office_target = (cp) ->
+    return unless OFFICE_SIGNS[cp]
+    return if ft.FT_Get_Char_Index(face, cp) != 0
+    fallback = office_fallback!
+    return unless fallback
+    {
+      face: fallback.face
+      factor: units_per_em / tonumber(fallback.face.units_per_EM)
+    }
   layout = (text) ->
     pen = 0
     previous = nil
+    previous_target = nil
     min_x = math.huge
     max_y = -math.huge
     min_y = math.huge
     for cp in *codepoints text
-      draw_cp = office_codepoint cp
-      glyph_index = ft.FT_Get_Char_Index face, draw_cp
+      target = face
+      factor = 1
+      office = office_target cp
+      if office
+        target = office.face
+        factor = office.factor
+      glyph_index = ft.FT_Get_Char_Index target, cp
       -- Même crénage que dans outline : le couple précédent/courant, dans la
-      -- même face, en unités de police. Un glyphe absent (index 0) est rendu
-      -- par la police de repli, sans crénage : outline fait de même.
-      if previous and previous != 0 and glyph_index != 0
+      -- même face, en unités de police. Un glyphe absent (index 0) ou pris
+      -- dans la police de repli n'a pas de crénage : outline fait de même.
+      if previous and previous_target == face and target == face and
+          previous != 0 and glyph_index != 0
         pen += kerning face, previous, glyph_index
-      ft.FT_Load_Glyph face, glyph_index, flags
-      metrics = face.glyph.metrics
-      advance = tonumber metrics.horiAdvance
-      width = tonumber metrics.width
-      height = tonumber metrics.height
+      ft.FT_Load_Glyph target, glyph_index, flags
+      metrics = target.glyph.metrics
+      advance = tonumber(metrics.horiAdvance) * factor
+      width = tonumber(metrics.width) * factor
+      height = tonumber(metrics.height) * factor
       if width > 0 and height > 0
-        bearing_x = tonumber metrics.horiBearingX
-        bearing_y = tonumber metrics.horiBearingY
+        bearing_x = tonumber(metrics.horiBearingX) * factor
+        bearing_y = tonumber(metrics.horiBearingY) * factor
         min_x = math.min min_x, pen + bearing_x
         max_y = math.max max_y, bearing_y
         min_y = math.min min_y, bearing_y - height
       pen += advance
       previous = glyph_index
+      previous_target = target
     if min_x == math.huge
       min_x, max_y, min_y = 0, 0, 0
     {
@@ -297,12 +326,15 @@ new_measure_font = (path, index) ->
       " " .. format_number(sx) .. " " .. format_number(sy)
     for cp in *codepoints text
       target = face
-      draw_cp, barred = office_codepoint cp
-      glyph_index = ft.FT_Get_Char_Index face, draw_cp
       factor = 1
-      if glyph_index == 0 and fallback
+      office = office_target cp
+      if office
+        target = office.face
+        factor = office.factor
+      glyph_index = ft.FT_Get_Char_Index target, cp
+      if glyph_index == 0 and fallback and target == face
         target = fallback.face
-        glyph_index = ft.FT_Get_Char_Index target, draw_cp
+        glyph_index = ft.FT_Get_Char_Index target, cp
         factor = units_per_em / fallback.unitsPerEm
       -- Même crénage que layout, et seulement quand le glyphe vient de la
       -- face principale (le repli n'a pas de crénage dans layout non plus).
@@ -329,8 +361,6 @@ new_measure_font = (path, index) ->
           parts[#parts + 1] = contour_path glyph_outline, first, last, transform
           first = last + 1
         glyph_outline.points = saved_points if factor != 1
-        if barred
-          parts[#parts + 1] = office_bar transform, metrics, factor, units_per_em
       pen += advance * factor
       previous = glyph_index
       previous_target = target

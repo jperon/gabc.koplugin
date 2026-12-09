@@ -18,13 +18,16 @@ local STYLES = {
   "BoldItalic"
 }
 local OFFICE_SIGNS = {
-  [0x2123] = {
-    letter = 0x56
-  },
-  [0x211F] = {
-    letter = 0x52
-  }
+  [0x2123] = true,
+  [0x211F] = true
 }
+local OFFICE_FALLBACK_FONTS = {
+  "noto/NotoSerif-Regular.ttf",
+  "freefont/FreeSerif.ttf",
+  "noto/NotoSans-Regular.ttf",
+  "freefont/FreeSans.ttf"
+}
+local OfficeFallback = nil
 local SYNTHETIC_BOLD = 0.02
 local OPTICAL_VARIANTS = {
   "Display",
@@ -204,24 +207,44 @@ contour_path = function(outline, first, last, transform)
   out[#out + 1] = "Z"
   return table.concat(out, " ")
 end
-local office_bar
-office_bar = function(transform, metrics, factor, units_per_em)
-  local width = tonumber(metrics.width) * factor
-  local height = tonumber(metrics.height) * factor
-  local bearing_x = tonumber(metrics.horiBearingX) * factor
-  local bearing_y = tonumber(metrics.horiBearingY) * factor
-  local thickness = math.max(height * 0.08, units_per_em * 0.035)
-  local half = thickness / 2
-  local mid = bearing_y - height * 0.55
-  local x0 = bearing_x
-  local x1 = bearing_x + width
-  return table.concat({
-    "M" .. transform(x0, mid - half),
-    "L" .. transform(x1, mid - half),
-    "L" .. transform(x1, mid + half),
-    "L" .. transform(x0, mid + half),
-    "Z"
-  }, " ")
+local office_fallback
+office_fallback = function()
+  if OfficeFallback ~= nil then
+    return OfficeFallback
+  end
+  OfficeFallback = false
+  local dir = font_dir()
+  if not (dir) then
+    return false
+  end
+  local ft = ffi.loadlib("freetype", "6")
+  for _index_0 = 1, #OFFICE_FALLBACK_FONTS do
+    local _continue_0 = false
+    repeat
+      local name = OFFICE_FALLBACK_FONTS[_index_0]
+      local path = dir .. "/" .. name
+      local f = io.open(path, "rb")
+      if not (f) then
+        _continue_0 = true
+        break
+      end
+      f:close()
+      local ok, loaded = pcall(load_face, path, 0)
+      if not (ok and loaded) then
+        _continue_0 = true
+        break
+      end
+      if ft.FT_Get_Char_Index(loaded.face, 0x2123) ~= 0 and ft.FT_Get_Char_Index(loaded.face, 0x211F) ~= 0 then
+        OfficeFallback = loaded
+        break
+      end
+      _continue_0 = true
+    until true
+    if not _continue_0 then
+      break
+    end
+  end
+  return OfficeFallback
 end
 local new_measure_font
 new_measure_font = function(path, index)
@@ -242,46 +265,60 @@ new_measure_font = function(path, index)
   if units_per_em == 0 then
     units_per_em = 1000
   end
-  local office_codepoint
-  office_codepoint = function(cp)
-    local sign = OFFICE_SIGNS[cp]
-    if not (sign) then
-      return cp, false
+  local office_target
+  office_target = function(cp)
+    if not (OFFICE_SIGNS[cp]) then
+      return 
     end
     if ft.FT_Get_Char_Index(face, cp) ~= 0 then
-      return cp, false
+      return 
     end
-    return sign.letter, true
+    local fallback = office_fallback()
+    if not (fallback) then
+      return 
+    end
+    return {
+      face = fallback.face,
+      factor = units_per_em / tonumber(fallback.face.units_per_EM)
+    }
   end
   local layout
   layout = function(text)
     local pen = 0
     local previous = nil
+    local previous_target = nil
     local min_x = math.huge
     local max_y = -math.huge
     local min_y = math.huge
     local _list_0 = codepoints(text)
     for _index_0 = 1, #_list_0 do
       local cp = _list_0[_index_0]
-      local draw_cp = office_codepoint(cp)
-      local glyph_index = ft.FT_Get_Char_Index(face, draw_cp)
-      if previous and previous ~= 0 and glyph_index ~= 0 then
+      local target = face
+      local factor = 1
+      local office = office_target(cp)
+      if office then
+        target = office.face
+        factor = office.factor
+      end
+      local glyph_index = ft.FT_Get_Char_Index(target, cp)
+      if previous and previous_target == face and target == face and previous ~= 0 and glyph_index ~= 0 then
         pen = pen + kerning(face, previous, glyph_index)
       end
-      ft.FT_Load_Glyph(face, glyph_index, flags)
-      local metrics = face.glyph.metrics
-      local advance = tonumber(metrics.horiAdvance)
-      local width = tonumber(metrics.width)
-      local height = tonumber(metrics.height)
+      ft.FT_Load_Glyph(target, glyph_index, flags)
+      local metrics = target.glyph.metrics
+      local advance = tonumber(metrics.horiAdvance) * factor
+      local width = tonumber(metrics.width) * factor
+      local height = tonumber(metrics.height) * factor
       if width > 0 and height > 0 then
-        local bearing_x = tonumber(metrics.horiBearingX)
-        local bearing_y = tonumber(metrics.horiBearingY)
+        local bearing_x = tonumber(metrics.horiBearingX) * factor
+        local bearing_y = tonumber(metrics.horiBearingY) * factor
         min_x = math.min(min_x, pen + bearing_x)
         max_y = math.max(max_y, bearing_y)
         min_y = math.min(min_y, bearing_y - height)
       end
       pen = pen + advance
       previous = glyph_index
+      previous_target = target
     end
     if min_x == math.huge then
       min_x, max_y, min_y = 0, 0, 0
@@ -312,12 +349,16 @@ new_measure_font = function(path, index)
     for _index_0 = 1, #_list_0 do
       local cp = _list_0[_index_0]
       local target = face
-      local draw_cp, barred = office_codepoint(cp)
-      local glyph_index = ft.FT_Get_Char_Index(face, draw_cp)
       local factor = 1
-      if glyph_index == 0 and fallback then
+      local office = office_target(cp)
+      if office then
+        target = office.face
+        factor = office.factor
+      end
+      local glyph_index = ft.FT_Get_Char_Index(target, cp)
+      if glyph_index == 0 and fallback and target == face then
         target = fallback.face
-        glyph_index = ft.FT_Get_Char_Index(target, draw_cp)
+        glyph_index = ft.FT_Get_Char_Index(target, cp)
         factor = units_per_em / fallback.unitsPerEm
       end
       if previous and previous_target == face and target == face and previous ~= 0 and glyph_index ~= 0 then
@@ -345,9 +386,6 @@ new_measure_font = function(path, index)
         end
         if factor ~= 1 then
           glyph_outline.points = saved_points
-        end
-        if barred then
-          parts[#parts + 1] = office_bar(transform, metrics, factor, units_per_em)
         end
       end
       pen = pen + (advance * factor)
