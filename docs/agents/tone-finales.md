@@ -250,3 +250,27 @@ non annotée se détachent, d'où −1 net. Les corrections de médiantes (2\*, 
 7) ne changent pas l'appariement EUOUAE, qui ne lit que les terminaisons ;
 in directum n'a pas de mode.
 
+
+## Neume final de l'EUOUAE : aucune note comptée deux fois (09-12-2026)
+
+- **Ton II d** (antienne 14199, LU p. 114) : quand le dernier groupe de
+  l'EUOUAE a la même hauteur que la fin du précédent (`a(ef)` puis `e.(f)`),
+  la réduction des répétitions les soude. La consolidation du dernier neume
+  retirait les positions antérieures au dernier jeton puis les lui
+  réajoutait : « Dé-us » donnait `De(e) us(ff)`. Le dernier jeton reçoit
+  désormais exactement le neume final : `us(f)`, et `Dó(e) mi(fr) nus(f)`
+  pour un dactylique (la note creuse ne se chante que s'il y a une syllabe
+  à porter). Audit des 10 dates : (b) 328/11 → **334/5**, aucun cas nouveau.
+- Les 4 autres écarts « dernière syllabe plus longue » de l'audit (tons
+  **1**, **1D**, **3**, **3m**) ont l'EUOUAE **non appariée** : `psalm_verse`
+  emploie la formule imprimée telle quelle et son dernier jeton est lui-même
+  un neume à plusieurs notes (`gvFED` pour 1/1D, `ih` pour 3/3m). Ce n'est
+  pas le jeton ouvert reporté sur la finale ; rien à corriger.
+- **Magnificat 7a du 2027-01-24** (antienne 11729) : l'EUOUAE finit par
+  `e[ll:1]d`. `[ll:1]` est une annotation de ligne supplémentaire (exsurge
+  `gabc.moon`, `processInstructionForNote`, cmd « ll » →
+  `note.lowLedgerLine`), pas deux notes : la lecture de `gabc_tones` est
+  `e d` (2 notes), portée entière par la finale `gf`. L'audit de breviarium
+  compte `e l l d` (son `letters_of` ne retire pas les crochets) et signale
+  à tort « dernière syllabe plus courte ».
+
