@@ -175,6 +175,18 @@ portés. `updateMappingsFromSource` et la sérialisation ne sont pas portés
   (luminance), `#ff0000` reste un gris moyen visible sur blanc, jamais noir
   (mesuré : pixels de ligne 154–213, notes à 0). `gabc_api` met la couleur
   effective et le format (`/rgb` ou `/gray`) dans l'empreinte du cache.
+- **Espace avant les barres.** Extension locale (`minimumDividerSpace`,
+  activée par `gabc_engine` dans `exsurge/chantline.moon`) : une barre de
+  division garde au moins l'espace d'une grande coupure neumatique « // »
+  (2 `intraNeumeSpacing` = un demi-interligne de portée) après la notation
+  précédente, justification comprise. La double barre finale garde en plus
+  l'espace de la divisio finalis de Gregorio, `bar@finalfinalis` =
+  0.29169 cm (`gregoriotex-gsp-default.tex`), soit 1,0157 interligne de
+  portée (`interstafflinedistance` = 0.28718 cm au facteur 17,
+  `gregoriotex-spaces.tex`) = 2,0314 × « // ». Mesuré à `staffInterval` 6 :
+  7,5 px avant, 12,19 px après (0,625 → 1,016 interligne) ; les barres
+  simples et demi-barres gardent leur espace. Vérifié par
+  `test/divider_spacing_spec.lua`.
 - **NABC.** `gabc_engine.render` lit l'en-tête `nabc-lines` et passe
   `nabcFont = "gregall"` à `render_svg` : exsurge ne dessine le NABC que si une
   police est fournie, et le GABC ne nomme pas la sienne (Gregorio la choisit
