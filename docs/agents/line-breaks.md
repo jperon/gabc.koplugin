@@ -53,6 +53,22 @@ The issue text speaks of `\gresetunbreakablesyllablenotes{4}`: that is the
 as the upstream port apply: next clef, bar before or after, first notation of
 the next syllable.
 
+## Division bars: never at the start of a system
+
+Gregorio never breaks before a bar: `\GreNoBreak` (penalty
+`nobreakpenalty` = 10001) is placed before the bar, and the favourable penalty
+(`endafterbarpenalty` = -200) only after it
+(`tex/gregoriotex-syllable.tex:1385-1390` and `1477-1478`,
+`tex/gregoriotex-spaces.tex:34`, `tex/gregoriotex-gsp-default.tex:31` and `38`).
+The port's optimal breaker already applies this (`getPenalty` returns
+`infinitePenalty` when the next notation is a bar); the greedy breaker now
+keeps a bar that does not fit on the current line, compressing the space
+before it down to the "//" minimum when `minimumDividerSpace` is active,
+instead of opening a system with no note. The final divisio space (final
+double bar) makes the case more frequent at narrow widths. Verified by
+`test/divider_line_spec` on the real GABC 14104, 14105 and 14106 from the
+office database.
+
 ## Behaviour of the breakers
 
 - Greedy: at an unbreakable bound, the break moves back to the previous
