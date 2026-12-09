@@ -5,7 +5,6 @@ env.set(require("gabc_pure"))
 local lookup = require("gabc_lookup")
 local tones = require("gabc_tones")
 local engine = require("gabc_engine")
-local DEFAULT_DB = "/home/jacques/Musique/Gregorien/gabc/data/export/gregobase-office.sqlite"
 local DEFAULT_TEXT = "Prope est iam Dominus, * Veníte, adorémus."
 local DEFAULT_VERSE = "Sed in lege Dómini volúntas eius, * in lege eius meditábitur die ac nocte."
 local DEFAULT_TONE = "8G"
@@ -22,7 +21,11 @@ while i <= #arg do
   end
   i = i + 1
 end
-local db_path = opts.db or os.getenv("GABC_DB") or DEFAULT_DB
+local db_path = opts.db or os.getenv("GABC_DB")
+if not (db_path) then
+  io.stderr:write("gabc_cli: base absente : --db BASE ou GABC_DB\n")
+  os.exit(2)
+end
 local text = opts.texte or DEFAULT_TEXT
 local verse = opts.verset or DEFAULT_VERSE
 local tone_name = opts.ton or DEFAULT_TONE

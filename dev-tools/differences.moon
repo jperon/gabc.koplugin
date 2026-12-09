@@ -7,6 +7,7 @@
 -- différence. La base est lue en `mode=ro` via gabc_sqlite_cli.
 --
 --   luajit dev-tools/differences.lua [base.sqlite] [sortie.tsv]
+--   (la base vient de l'argument ou de GABC_DB)
 --
 -- Sortie (une ligne par différence) : mode <TAB> différence <TAB> occurrences
 -- <TAB> id d'exemple <TAB> annotation brute <TAB> présente dans gabc_tones
@@ -19,8 +20,9 @@ package.path = root .. "/?.lua;" .. root .. "/?/init.lua;" .. package.path
 sqlite = require "gabc_sqlite_cli"
 tones = require "gabc_tones"
 
-DEFAULT_DB = "/home/jacques/Musique/Gregorien/gabc/data/export/gregobase-office.sqlite"
-db_path = arg[1] or os.getenv("GABC_DB") or DEFAULT_DB
+db_path = arg[1] or os.getenv("GABC_DB")
+unless db_path
+    error "base absente : donnez un chemin en argument ou définissez GABC_DB"
 out_path = arg[2] or "test/fixtures/differences.tsv"
 
 -- Clés déjà présentes dans les tables imprimées (comparaison insensible à

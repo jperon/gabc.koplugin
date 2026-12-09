@@ -19,7 +19,6 @@ lookup = require "gabc_lookup"
 tones = require "gabc_tones"
 engine = require "gabc_engine"
 
-DEFAULT_DB = "/home/jacques/Musique/Gregorien/gabc/data/export/gregobase-office.sqlite"
 DEFAULT_TEXT = "Prope est iam Dominus, * Veníte, adorémus."
 DEFAULT_VERSE = "Sed in lege Dómini volúntas eius, * in lege eius meditábitur die ac nocte."
 DEFAULT_TONE = "8G"
@@ -37,7 +36,10 @@ while i <= #arg
     return
   i += 1
 
-db_path = opts.db or os.getenv("GABC_DB") or DEFAULT_DB
+db_path = opts.db or os.getenv("GABC_DB")
+unless db_path
+  io.stderr\write "gabc_cli: base absente : --db BASE ou GABC_DB\n"
+  os.exit 2
 text = opts.texte or DEFAULT_TEXT
 verse = opts.verset or DEFAULT_VERSE
 tone_name = opts.ton or DEFAULT_TONE

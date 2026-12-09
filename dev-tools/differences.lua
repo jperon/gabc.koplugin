@@ -2,8 +2,10 @@ local root = (debug.getinfo(1, "S").source:match("^@(.*)/dev%-tools/")) or "./"
 package.path = root .. "/?.lua;" .. root .. "/?/init.lua;" .. package.path
 local sqlite = require("gabc_sqlite_cli")
 local tones = require("gabc_tones")
-local DEFAULT_DB = "/home/jacques/Musique/Gregorien/gabc/data/export/gregobase-office.sqlite"
-local db_path = arg[1] or os.getenv("GABC_DB") or DEFAULT_DB
+local db_path = arg[1] or os.getenv("GABC_DB")
+if not (db_path) then
+  error("base absente : donnez un chemin en argument ou définissez GABC_DB")
+end
 local out_path = arg[2] or "test/fixtures/differences.tsv"
 local known = { }
 for mode, tone in pairs(tones.TONES) do
