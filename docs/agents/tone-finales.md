@@ -274,3 +274,25 @@ in directum n'a pas de mode.
   compte `e l l d` (son `letters_of` ne retire pas les crochets) et signale
   à tort « dernière syllabe plus courte ».
 
+## Récitation répétée de l'EUOUAE : jamais un neume d'une syllabe (09-12-2026)
+
+Magnificat 4c du 2026-12-09 (antienne **2752**, EUOUAE
+`E(i) u(i) o(i) u(i) a(i) e.(h)`, formule imprimée `ir 'i hr h.`, LU p. 115) :
+la série des cinq `i` traverse cinq syllabes distinctes de l'EUOUAE et était
+attribuée entière au jeton accentué, d'où `<b>Dó</b>(iiiii) mi(hr) num.(h)`
+au lieu de `Dó(i) mi(hr) num(h)` (et de même `<b>me</b>(iiiii)o.(h)`).
+
+`euouae_termination` répartit désormais une répétition immédiate qui traverse
+plusieurs groupes E-u-o-u-a-e entre les jetons propriétaires de la formule,
+un groupe de l'EUOUAE par jeton, dans l'ordre ; les notes en trop sont la
+récitation du ténor. Les répétitions d'un même groupe (strophae « hh »)
+restent entières sur un seul jeton : la distinction se fait sur les groupes
+de l'EUOUAE (`eu_token`), pas sur une règle de hauteur inventée.
+
+Audit breviarium des 10 dates du rapport + 2026-12-09 (400 versets), avant →
+après : **totaux inchangés** ((a) 349 ok / 4 écarts, (b) 363 / 6,
+(c) 388 / 12, EUOUAE non appariée 47, tons en repli 26). 6 terminaisons
+changent, toutes de `iiiii`/`hhhhh` à une note sur l'accent : 4g des
+2027-01-20 (Ps 45), 2027-01-23 (Ps 144), 2027-01-24 (Ps 111) et 2026-12-09
+(Ps 45) ; 4c des 2027-01-20 (Psalmi) et 2026-12-09 (Magnificat, 2752).
+
