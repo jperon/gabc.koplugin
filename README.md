@@ -86,7 +86,7 @@ Your choices are remembered for the next score.
 - **GregoBase**: the chant sources used for tone measurements come from the
   GregoBase Gregorian chant database. Printed sources (the 1961 *Liber
   Usualis*, the 2009 *Antiphonale Romanum II*) are cited alongside them in
-  `docs/agents/tone-finales.md` and `docs/agents/recit.md`.
+  `docs/agents/tone-endings.md` and `docs/agents/office.md`.
 - **KOReader** and the fonts bundled with it.
 
 The plugin itself is MIT licensed; see [`LICENSE`](LICENSE). NABC data is
