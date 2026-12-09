@@ -56,3 +56,21 @@ lookup_responsory/versions/meta/close` et `gabc_tones.psalm_verse/
 pointed_text/fixed` gardent leurs signatures. Aucun de ces appelants n'a été
 modifié ; les specs `api_spec`, `lookup_spec`, `response_spec`, `tones_spec`,
 `pointing_spec` exercent ces mêmes chemins sous l'adaptateur KOReader.
+
+## Couches du plugin et contrat d'injection
+
+| couche | modules | dépendances |
+| --- | --- | --- |
+| cœur pur | `gabc_latin`, `gabc_tones`, `gabc_norm`, `gabc_lookup`, `gabc_engine`, `gabc_api`, `exsurge/` | injectées ; aucune UI |
+| registre | `gabc_env` | aucun `require` KOReader |
+| adaptateur KOReader | `gabc_koreader`, `gabc_font` | `ffi`, `lfs`, SQLite, FreeType, MuPDF, réglages |
+| adaptateur pur | `gabc_pure`, `gabc_sha1`, `gabc_sqlite_cli`, `gabc_fake` | LuaJIT + `bit`, `sqlite3` en sous-processus |
+| UI KOReader | `main.lua`, `gabc_main`, `gabc_viewer`, `gabc_settings` | widgets, `UIManager`, `Device` |
+
+`gabc_env.get!` fournit les dépendances au moment de l'appel. Par défaut il
+charge `gabc_koreader` ; l'appelant hors KOReader fait
+`require("gabc_env").set(require "gabc_pure")`. Contrat : `sha1`, `open_db`,
+`fs`, `read_setting`, `data_dir`, `load_font`, `font_sizes`, `scale`,
+`rasterize`, `can_rasterize`, `load_mupdf`, `tr`, `log`. L'API publique
+(`gabc_api`, `gabc_lookup`, `gabc_tones`) est inchangée pour les plugins
+existants.

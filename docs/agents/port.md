@@ -210,6 +210,31 @@ portés. `updateMappingsFromSource` et la sérialisation ne sont pas portés
   Aucun point chaud au-delà du budget de 2 s ; rien n'a été optimisé.
 
 
+### Réglages persistés et navigation
+
+Clés `G_reader_settings` (entiers en pourcent, bornés) :
+
+- `gabc_note_scale` (10–400), `gabc_text_scale` (10–300),
+  `gabc_nabc_scale` (50–200) : tailles notes/texte/NABC, pas de 10 (1 pour
+  NABC), défaut 100 ; le bouton « Reset » les remet à 100 ;
+- `gabc_rotation` : un des quatre modes de rotation de `Screen` ;
+- `gabc_footer_visible` : absent = pied de page visible ;
+- `gabc_staff_lines_red` : absent = lignes rouges ; `false` explicite = noires ;
+- `gabc_staff_line_color` : défaut `#ff0000` (rouge du bréviaire), tons
+  proposés Breviary red / Dark red `#8b0000` / Sepia `#704214` / Black, ou
+  hexadécimal 6 chiffres libre.
+
+Les lignes de portée et supplémentaires prennent cette couleur ; notes et clés
+gardent celle des neumes, et le texte lyrique reste noir. Les accents
+(rubriques `<c>`, astérisques de chœur `*`/`**`, annotation du mode) suivent
+aussi cette couleur (voir plus haut).
+
+Navigation : tap à droite / swipe vers l'ouest = page suivante ; tap à gauche /
+swipe vers l'est = page précédente ; les zones de menu en haut ouvrent le menu ;
+bouton Back. Le pied de page affiche « page / pages » et une barre de
+progression : appui court pour naviguer au prorata, appui long pour le masquer.
+Sur les appareils à touches : `GabcClose`, `GabcPrev`, `GabcNext`.
+
 ### Pièges rencontrés (à garder en tête)
 
 - **Véracité JS sur les nombres.** `0` est faux en JS mais vrai en Lua. Tout
@@ -240,4 +265,37 @@ portés. `updateMappingsFromSource` et la sérialisation ne sont pas portés
 - **Portée conditionnelle des locales.** Une variable affectée seulement dans
   une branche (`badness`, `rightEdge`) est locale à cette branche ; la déclarer
   avant le `if`, sinon la lecture suivante est `nil`.
+
+## Specs et preuves ciblées
+
+`GABC_LUA=<luajit> sh test/run.sh` lance toutes les `test/*_spec.lua` ;
+avec des arguments, seulement celles nommées (avec ou sans `.lua`) :
+`GABC_LUA=<luajit> sh test/run.sh tones_spec.lua latin_spec.lua`. Utiliser
+`nice` et `timeout`.
+
+Specs notables (les totaux affichés par chaque spec font foi ; ceux-ci datent
+du 2026-12-09) :
+
+- `norm_spec` : normalisation DO, 497/497 clés (vecteurs `norm_vectors.tsv`) ;
+- `latin_spec` : syllabification et accents latins, 43/43 ;
+- `tones_spec` : versets par ton, formules fixes, balises `<b>`/`<i>` du
+  verset noté aux mêmes syllabes que `pointed_text` et leur passage jusqu'au
+  SVG ; 225/225 ;
+- `pointing_spec` : 34 versets jgabc, 862 segments, 1 831 assertions ;
+- `differences_spec` : différences d'antiennes (fixture
+  `test/fixtures/differences.tsv`) : 28 valeurs, 481 chants annotés, 25
+  couvertes ; remplace l'ancienne `finales_spec`, qui n'existe plus ;
+- `invitatorium_spec` : tons, segments et reprises sur la base d'export,
+  repli v1 ;
+- `svg_spec` : SVG de `test/reference/` comparés au caractère près (117
+  fichiers au 2026-12-09 ; le corpus GABC en compte 115) ;
+- `viewer_spec` : ouverture du visualiseur et rendu ;
+- `cache_spec` : tous les `.lua` et `.lua.sha256` à jour (43 modules
+  d'exécution au 2026-12-09).
+
+Les specs qui gravent du texte (`pointing_spec`, `differences_spec`, …)
+chargent `ffi/freetype` : les lancer avec le LuaJIT de l'émulateur
+(`test/run.sh` sans `GABC_LUA`), sinon elles échouent à la gravure
+(`loop or previous error loading module 'ffi/freetype'`), pas sur la logique
+testée.
 
