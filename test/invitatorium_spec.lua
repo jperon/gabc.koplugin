@@ -8,8 +8,8 @@ local lookup = require "gabc_lookup"
 local root = arg[0]:match("^(.*)/[^/]+$") or "."
 root = root:match("^(.*)/test$") or "."
 os.execute("mkdir -p '" .. root .. "/tmp'")
-local db_path = os.getenv("GABC_INVITATORIUM_DB") or
-    "/home/jacques/Musique/Gregorien/gabc-wt-invtone/data/export/gregobase-office.sqlite"
+local db_path = assert(os.getenv("GABC_INVITATORIUM_DB"),
+    "GABC_INVITATORIUM_DB requis : base d'export des chants d'invitatoire")
 
 local db, err = lookup.open(db_path)
 assert(db, err)

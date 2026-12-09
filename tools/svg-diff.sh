@@ -4,7 +4,9 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 case=${1:?usage: tools/svg-diff.sh <case>}
-EMU=/home/jacques/programmes/liseuse/koreader/koreader-emulator-x86_64-unknown-linux-gnu-debug/koreader
+KOROOT=${KOROOT:-${KOREADER_DIR:-}}
+EMU=${EMU:-${KOROOT:+$KOROOT/koreader-emulator-x86_64-unknown-linux-gnu-debug/koreader}}
+[ -n "$EMU" ] || { echo "EMU ou KOROOT/KOREADER_DIR requis" >&2; exit 2; }
 tmp="$ROOT/tmp/svg-diff-$$"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp"

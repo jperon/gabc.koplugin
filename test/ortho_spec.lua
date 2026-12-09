@@ -50,9 +50,8 @@ assert(norm.key_for("Veníte, exsultémus Dómino, iubilémus Deo") ==
 assert(norm.key_for("Michi nihil esse") ~= norm.key_for("Mihi nihil esse"),
     "michi/mihi ne doivent pas être fusionnés")
 
-local db_path = os.getenv("GABC_ORTHO_DB") or
-    "/tmp/claude-1000/-home-jacques-programmes-liseuse-koreader/" ..
-    "dbf631a8-350f-455d-9617-c1da50ff9f66/scratchpad/office-var.sqlite"
+local db_path = assert(os.getenv("GABC_ORTHO_DB"),
+    "GABC_ORTHO_DB requis : chemin de la base office-var.sqlite")
 local f = assert(io.open(db_path, "rb"), "base de test absente : " .. db_path)
 f:close()
 

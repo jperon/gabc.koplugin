@@ -3,7 +3,8 @@
 -- `moonc -p` et un sidecar `.lua.sha256` contenant exactement le sha256 du
 -- `.moon` (64 hex, pas de saut de ligne). test/, tools/, moonscript/ et tmp/
 -- ne sont pas concernés.
-local KOROOT = os.getenv("KOROOT") or "/home/jacques/programmes/liseuse/koreader"
+local KOROOT = os.getenv("KOROOT") or os.getenv("KOREADER_DIR")
+assert(KOROOT, "KOROOT ou KOREADER_DIR requis : racine de l'arbre KOReader")
 package.path = (KOROOT .. "/base/?.lua;" .. KOROOT .. "/frontend/?.lua;"
     .. "./?.lua;") .. package.path
 local sha256 = require("ffi/sha2").sha256

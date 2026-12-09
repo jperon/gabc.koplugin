@@ -24,9 +24,8 @@ check_code("commentary:{\\bfseries h452};", "H452")
 check_code("commentary:Cantor;", nil)
 check_code("name:Veníte;\n%%\n(c4) H(f)450(g) (::)", nil)
 
-local db_path = os.getenv("GABC_ORTHO_DB") or
-    "/tmp/claude-1000/-home-jacques-programmes-liseuse-koreader/" ..
-    "dbf631a8-350f-455d-9617-c1da50ff9f66/scratchpad/office-var.sqlite"
+local db_path = assert(os.getenv("GABC_ORTHO_DB"),
+    "GABC_ORTHO_DB requis : chemin de la base office-var.sqlite")
 local raw = assert(sqlite.open(db_path))
 local stmt = assert(raw:prepare("SELECT gabc FROM chants WHERE id = 16902"))
 local row = assert(stmt:step())

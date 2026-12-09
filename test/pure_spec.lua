@@ -41,8 +41,7 @@ print("pur: lookup via sqlite3 en sous-processus OK (texte littéral)")
 -- Les trois fonctions d'invitatoire tournent aussi sans FFI ni KOReader ;
 -- leurs textes et GABC passent par le même adaptateur, donc on vérifie ici
 -- aussi le contenu, pas seulement la structure.
-local inv_path = os.getenv("GABC_INVITATORIUM_DB") or
-    "/home/jacques/Musique/Gregorien/gabc-wt-invtone/data/export/gregobase-office.sqlite"
+local inv_path = os.getenv("GABC_INVITATORIUM_DB")
 if io.open(inv_path, "rb") then
     local inv = assert(lookup.open(inv_path))
     local tones = assert(inv:list_invitatorium_tones("4"))

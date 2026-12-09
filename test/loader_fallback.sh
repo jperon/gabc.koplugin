@@ -7,7 +7,9 @@
 # Aucun moonscript système n'est utilisé : package.path/cpath sont assignés.
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-EMU=${EMU:-/home/jacques/programmes/liseuse/koreader/koreader-emulator-x86_64-unknown-linux-gnu-debug/koreader}
+KOROOT=${KOROOT:-${KOREADER_DIR:-}}
+EMU=${EMU:-${KOROOT:+$KOROOT/koreader-emulator-x86_64-unknown-linux-gnu-debug/koreader}}
+[ -n "$EMU" ] || { echo "ÉCHEC : EMU ou KOROOT/KOREADER_DIR requis" >&2; exit 2; }
 MARK=loader-fallback-ok
 D=$(mktemp -d /tmp/gabc-loader-fallback-XXXXXX)
 trap 'rm -rf "$D"' EXIT INT TERM

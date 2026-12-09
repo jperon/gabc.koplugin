@@ -28,10 +28,15 @@
 #
 # Code de sortie : 0 = aucune erreur Lua, 1 = étape échouée, 2 = émulateur ou
 # fichier introuvable / ouverture ou historique manquants.
-# Variables : KOROOT, OUT, DISPLAY_NUM (98), SMOKE_W / SMOKE_H (800x1100).
+# Variables : KOROOT (ou KOREADER_DIR), OUT, DISPLAY_NUM (98), SMOKE_W / SMOKE_H
+# (800x1100).
 set -u
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-KOROOT=${KOROOT:-/home/jacques/programmes/liseuse/koreader}
+KOROOT=${KOROOT:-${KOREADER_DIR:-}}
+if [ -z "$KOROOT" ]; then
+  echo "ÉCHEC : KOROOT ou KOREADER_DIR requis (racine de KOReader)" >&2
+  exit 2
+fi
 OUT=${OUT:-$HERE/tmp/viewer-smoke-$$}
 D=${DISPLAY_NUM:-98}
 CTRL="$HERE/tmp/viewer-smoke-ctrl-$$"
