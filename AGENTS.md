@@ -14,10 +14,27 @@ pure adapter (`gabc_pure`, `gabc_sha1`, `gabc_sqlite_cli`, `gabc_fake`).
 
 ```
 tools/refresh-lua.sh                      # recompile .moon -> .lua + .lua.sha256
-GABC_LUA=<luajit> sh test/run.sh [spec…]  # targeted specs (never the full suite in a loop)
-GABC_LUA=<luajit> sh test/cli_smoke.sh    # CLI proof outside KOReader
-luajit dev-tools/differences.lua          # measure antiphon differences (read-only database)
+KOREADER_DIR=<checkout> GABC_LUA=<luajit> sh test/run.sh [spec…]
+                                          # targeted specs (never the full suite in a loop)
+GABC_DB=<office.sqlite> GABC_LUA=<luajit> sh test/cli_smoke.sh
+                                          # CLI proof outside KOReader
+GABC_DB=<office.sqlite> luajit dev-tools/differences.lua
+                                          # measure antiphon differences (read-only database)
 ```
+
+Environment variables, instead of any hard-coded path:
+
+- `KOREADER_DIR` (or `KOROOT`) — KOReader checkout; `EMU` overrides the
+  emulator directory itself. Required by `test/run.sh`,
+  `test/loader_fallback.sh`, `test/smoke_emulateur.sh`, `tools/svg-diff.sh`
+  and `test/cache_spec.lua`.
+- `GABC_LUA` — LuaJIT interpreter for the specs and the CLI smoke test.
+- `GABC_DB` (or the first CLI argument) — office chant database for
+  `dev-tools/differences.lua` and `dev-tools/gabc_cli.lua`; required.
+- `GABC_INVITATORIUM_DB` — office database for `test/invitatorium_spec.lua`
+  (required) and `test/pure_spec.lua` (optional, skipped when absent).
+- `GABC_ORTHO_DB` — `office-var.sqlite` database for `test/indication_spec.lua`
+  and `test/ortho_spec.lua`; required.
 
 For a modified `.moon`:
 
