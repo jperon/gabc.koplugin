@@ -1,197 +1,117 @@
-# gabc.koplugin
+# GABC for KOReader
 
-Plugin KOReader qui grave le chant grégorien écrit en GABC. Le port
-MoonScript/LuaJIT de la bibliothèque MIT [exsurge](https://github.com/bbloomf/exsurge)
-(commit épinglé `40a2f01`, v2.8.7) produit un **SVG** ; KOReader l'ouvre avec
-`require("ffi/mupdf").openDocumentFromText(svg, "svg")`, comme un PDF ou un
-EPUB. Le cœur est **pur** et se réutilise hors KOReader (CLI, site redbean,
-générateur d'EPUB) : les dépendances sont injectées, KOReader n'est qu'une
-couche.
+Read Gregorian chant scores on your e-reader. This plugin opens files written
+in **GABC**, the plain-text notation used by Gregorio and GregoBase, and
+displays them as engraved chant: square notes on a staff, lyrics under the
+notes, and NABC letters when the file contains them.
+
+Everything is drawn on the device itself; the plugin does not need an
+internet connection.
+
+The renderer is a MoonScript/LuaJIT port of
+[exsurge](https://github.com/bbloomf/exsurge), the MIT-licensed JavaScript
+chant renderer, pinned to exsurge commit `40a2f01` (v2.8.7).
 
 ## Installation
 
-Copier l'arbre complet dans `~/.config/koreader/plugins/gabc.koplugin` (ou
-`custom_plugins/`) : `*.lua`, `*.moon`, `*.lua.sha256` à la racine et dans
-`exsurge/`, `moonscript/`, `moonscript.lua`, `main.lua`, et les données NABC
-(`exsurge/nabc/`). Omettre les `.moon`, les sidecars ou `moonscript/` empêcherait
-le repli quand un `.lua` est périmé.
+1. Connect your e-reader to your computer and open the KOReader folder.
+2. Copy the whole `gabc.koplugin` folder into KOReader's `plugins` folder (or
+   its `custom_plugins` folder), so that you get
+   `koreader/plugins/gabc.koplugin/`. On a desktop installation, the usual
+   place is `~/.config/koreader/plugins/`.
+3. Keep every file in the folder: the `.lua` files, the `.moon` sources, the
+   `.lua.sha256` files, `exsurge/` (including `exsurge/nabc/`), `moonscript/`,
+   `moonscript.lua` and `main.lua`. If you leave out the sources, the sidecars
+   or the compiler, KOReader can no longer rebuild a module when a compiled
+   file is out of date.
+4. Eject the device safely and restart KOReader.
 
-Dans KOReader : **Outils → Plus d'outils → GABC viewer**, ou un tap sur un
-`.gabc` dans le gestionnaire de fichiers ou l'historique (association
-« Ouvrir avec… → Toujours »). Tap à droite / swipe à gauche : page suivante ;
-tap à gauche / swipe à droite : page précédente ; zones de menu en haut et
-bouton Back comme dans les autres lecteurs. En bas : « page / pages », barre de
-progression, appui court pour naviguer au prorata, appui long pour masquer.
+## Opening a score
 
-Réglages : **GABC settings → Sizes…** (notes, texte, NABC en pourcents, avec
-bornes, Reset, Apply), **Rotate 90°**, **Show position bar**, **Red staff
-lines** (coché par défaut) et **Staff line color** (rouge du bréviaire
-`#ff0000` par défaut, tons prédéfinis ou hexadécimal libre ; seules les lignes
-de portée et supplémentaires changent, notes, clés et texte restent noirs).
-Valeurs mémorisées dans `gabc_note_scale`, `gabc_text_scale`, `gabc_nabc_scale`,
-`gabc_rotation`, `gabc_footer_visible`, `gabc_staff_lines_red` et
-`gabc_staff_line_color`. La gravure utilise la mesure FreeType de Nimbus Roman
-(famille `serif`, celle que MuPDF dessine), une marge de ≈ 3 mm, et coupe les
-pages entre deux portées.
+- From the file browser: tap a `.gabc` file. If KOReader asks which
+  application to use, choose **Open with… → GABC viewer → Always**.
+- Or use the menu: **Tools → More tools → GABC viewer**.
 
-## Architecture
+## Reading a score
 
-| couche | modules | dépendances |
-| --- | --- | --- |
-| cœur pur | `gabc_latin`, `gabc_tones`, `gabc_norm`, `gabc_lookup`, `gabc_engine`, `gabc_api`, `exsurge/` | injectées ; aucune UI |
-| registre | `gabc_env` | aucun `require` KOReader |
-| adaptateur KOReader | `gabc_koreader`, `gabc_font` | `ffi`, `lfs`, SQLite, FreeType, MuPDF, réglages |
-| adaptateur pur | `gabc_pure`, `gabc_sha1`, `gabc_sqlite_cli`, `gabc_fake` | LuaJIT + `bit`, `sqlite3` en sous-processus |
-| UI KOReader | `main.lua`, `gabc_main`, `gabc_viewer`, `gabc_settings` | widgets, `UIManager`, `Device` |
+- Tap the right side, or swipe left: next page.
+- Tap the left side, or swipe right: previous page.
+- Tap the top of the screen: the usual KOReader menu.
+- The Back button, or the menu: leave the viewer.
+- At the bottom, the viewer shows `page / pages` and a progress bar. A short
+  tap on the bar jumps to that position; a long press hides the bar.
 
-`gabc_env.get!` fournit les dépendances au moment de l'appel. Par défaut il
-charge `gabc_koreader` ; l'appelant hors KOReader fait
-`require("gabc_env").set(require "gabc_pure")`. Contrat : `sha1`, `open_db`,
-`fs`, `read_setting`, `data_dir`, `load_font`, `font_sizes`, `scale`,
-`rasterize`, `can_rasterize`, `load_mupdf`, `tr`, `log`. L'API publique est
-inchangée pour les plugins existants. Audit détaillé :
-`docs/agents/purity.md`.
+## Settings
 
-## API pour autres plugins
+Open the menu while a score is displayed, or use
+**Tools → More tools → GABC viewer**:
 
-Ajouter explicitement le dossier du plugin à `package.path` avant le
-`require` (cela ne dépend ni de l'ordre des plugins ni d'une instance `ui.gabc`) :
+- **Sizes…** — notes, text and NABC size in percent, with limits, **Reset**
+  and **Apply**.
+- **Reset sizes** — back to 100 %.
+- **Red staff lines** — on by default.
+- **Staff line color** — breviary red by default; preset tones or any
+  6-digit hex colour. Only the staff and ledger lines change colour; notes,
+  clefs and lyrics stay black.
+- **Rotate 90°** — turn the score sideways (available while a score is open).
+- **Show position bar** — show or hide the bottom bar.
 
-```lua
-local dir = "/chemin/vers/gabc.koplugin"
-package.path = dir .. "/?.lua;" .. dir .. "/?/init.lua;" .. package.path
-local api = require "gabc_api"
-assert(api.available())
-local path, err = api.render_png(gabc_source, { width_px = 600 })
-```
+Your choices are remembered for the next score.
 
-| module | API | rôle |
-| --- | --- | --- |
-| `gabc_norm` | `normalize_text(text)`, `text_key(normalized)`, `key_for(text)` | normalisation DO et clé sha1/16 hex |
-| `gabc_lookup` | `open(db_path)`, `handle\lookup(text, genre, prefs, context)`, `handle\lookup_responsory(text, prefs, context)`, `handle\list_invitatorium_tones(mode, opts)`, `handle\lookup_invitatorium(chant_id_or_criteria)`, `handle\lookup_invitatorium_reprise(text, opts)`, `handle\lookup_invitatorium_indication(code)` (alias `handle\invitatorium_indication`), `handle\lookup_incipit(chant_id, kind)`, `handle\versions!`, `handle\meta!`, `handle\close!` | recherche par texte, répons en parties, tons d'invitatoire, variantes d'Incipit |
-| `gabc_api` | `render_png(gabc, opts)`, `path_for(gabc, opts)`, `available()` | gravure PNG et cache disque |
-| `gabc_latin` | `hyphenate`, `syllables`, `consonantal_j`, `add_implicit_accents`, `mark`, `segments` | syllabification latine et accents |
-| `gabc_tones` | `psalm_verse(texte, ton, opts)`, `pointed_text(texte, ton)`, `parse_verse`, `resolve`, `fixed(key, opts)`, `incipit_ending(text)`, `incipit_variant(gabc, ending)`, `indication_of(gabc)`, `TONES` | psalmodie générique, texte + ton → GABC |
+## Known limits
 
-`render_png` renvoie un **chemin de fichier**, jamais un widget : utilisable
-dans `Trapper:dismissableRunInSubprocess(...)`. Le sous-processus doit recevoir
-`FONTDIR` (dossier KOReader contenant `urw/`). `opts` : `width_px`
-(obligatoire), `note_scale`, `text_scale`, `nabc_scale`, `text_size_px`,
-`cache_dir`, `split_lines`, `mode`, `staff_line_red` (booléen, défaut vrai),
-`staff_line_color` (hex, défaut `#ff0000`) et `text_font` (nom de famille, ou
-`{ family, faces = { Regular = { path, index }, … }, key }` : police du texte
-lyrique, gravée en tracés puisque MuPDF ignore les polices nommées d'un SVG).
-`text_size_px` demande une taille
-de texte lyrique en px écran (celle du texte courant de l'office) : les trois
-échelles sont multipliées par le même facteur pour l'atteindre, sans changer
-le rapport notes/texte. Sans `split_lines`, une image pour
-tout le score ; avec `split_lines = true`, une liste ordonnée d'images, une par
-système. Le PNG est en niveaux de gris sur fond blanc quand les lignes sont
-noires, en RGB(A) sinon (le rouge des lignes doit survivre à la
-rastérisation) ; il est nommé d'après
-`sha1(gabc, largeur, échelles, mode, découpe, couleur des lignes, police du
-texte, version du moteur)` : un second appel identique ne regrave rien.
+- The viewer displays `.gabc` files. It does not edit, transpose or play them.
+- The GABC file must already be on the device; the plugin does not look up
+  chants online.
+- Long scores are split into pages automatically, with page breaks between
+  staves. A single staff taller than a page is allowed to overflow rather than
+  be cut.
+- Lyrics are drawn with the fonts installed with KOReader. If a glyph is
+  missing, another font may be used instead.
+- Rendering follows the exsurge features that were ported; some exsurge output
+  options are not exposed.
 
-`gabc_lookup.open` lit la base en **lecture seule** (`meta.schema_version = 1`,
-tables `chants`, `texts`, `matches`, `segments`, `response_parts`,
-`match_conditions`). `lookup` choisit le premier candidat dont la version est
-dans `prefs`, puis `proofread=1`, puis le plus petit `id`. Le quatrième
-argument `context` est un ensemble de conditions vraies fourni par l'appelant
-(`{dominica = true}`) : avec `match_conditions`, le rang d'usage précède les
-autres critères. `lookup_responsory` rend les parties chantables d'un répons
-(`corpus`, `versus`, `repetitio`, `gloria`) d'un même chant. Les trois
-fonctions d'invitatoire lisent les tables additionnelles en lecture seule :
-`list_invitatorium_tones(mode, opts)` filtre par mode et, dans `opts`, par
-`label`/`difference` et `prefs` (versions ordonnées) ; `lookup_invitatorium`
-rend les segments ordonnés d'un ton (`idx` 0–4 strophes, 5 Gloria, 6 Sicut),
-avec ses métadonnées dans `tone` ; `lookup_invitatorium_reprise(text, opts)`
-rend la reprise partielle d'une antienne (`opts.chant_id` départage les
-textes identiques). `lookup_invitatorium_indication(code)` rend
-`{chant_id, source_book, source_page, note}` pour un code `H###`/`W###`
-résolu, `nil` sinon (table absente ou code non résolu) ;
-`tones.indication_of(gabc)` lit ce code dans le champ d'en-tête `commentary:`
-(ex. `H450` pour l'antienne 16902), sans rien inférer du mode. Aucune règle
-d'Office n'est inférée : le choix du ton selon l'antienne du jour appartient
-à l'appelant. Sans ces tables (base v1), ces fonctions rendent vide sans
-erreur.
+## Credits and licences
 
-### Psalmodie
+- **exsurge** by Fr. Matthew Spencer and contributors
+  ([bbloomf/exsurge](https://github.com/bbloomf/exsurge)): the original chant
+  renderer, MIT licence. This plugin is a MoonScript/LuaJIT port of it,
+  pinned to commit `40a2f01` (v2.8.7). The `LICENSE` file keeps the original
+  copyright and adds the exsurge contributors and this port.
+- **NABC font data** (`exsurge/nabc/*`): SIL Open Font License 1.1, see
+  `LICENSE-OFL.txt`. The font names are Gregorio's.
+- **jgabc** ([bbloomf/jgabc](https://github.com/bbloomf/jgabc)): the Latin
+  syllabification and psalm-tone pointing follow this project, released under
+  the Unlicense (public domain).
+- **GregoBase**: the chant sources used for tone measurements come from the
+  GregoBase Gregorian chant database. Printed sources (the 1961 *Liber
+  Usualis*, the 2009 *Antiphonale Romanum II*) are cited alongside them in
+  `docs/agents/tone-finales.md` and `docs/agents/recit.md`.
+- **KOReader** and the fonts bundled with it.
 
-Décision d'affichage : **jamais un psaume entièrement noté**. Le premier verset
-porte l'intonation et la formule du ton ; les suivants restent en texte, avec
-en option les syllabes d'accent en gras et les préparatoires en italique
-(`pointed_text`). Les cantiques évangéliques emploient la médiation solennelle.
+The plugin itself is MIT licensed; see [`LICENSE`](LICENSE). NABC data is
+under SIL OFL 1.1; see [`LICENSE-OFL.txt`](LICENSE-OFL.txt). The jgabc-derived
+parts are Unlicense.
 
-```lua
-local tones = require "gabc_tones"
-local gabc, err = tones.psalm_verse(texte_DO, "8G", { intone = true })
--- opts : intone (défaut true), difference (ex. "8e"), solemn, mediant_alt
-local segments = assert(tones.pointed_text(texte_DO, "8G"))
--- segments[i] = { text = "...", role = "accent" | "prep" | nil }
-```
+## Contributing
 
-`TONES` couvre les tons 1–8, `per`, `in_dir`, les variantes usuelles et les
-alias historiques (`1D`, `4E`, `8G`, `8e`, `7c`, `4f`…). Les différences
-absentes des tables de démonstration ont été mesurées sur la base de l'Office
-: 6 030 antiennes, 74 paires mode/finale, 25 différences fréquentes ajoutées,
-chacune avec sa source (LU pp. 112–117, GregoBase 18352–18366, jgabc). Voir
-`docs/agents/tone-finales.md` et `docs/agents/recit.md`.
+Bug reports and patches are welcome. Keep changes small, and run the targeted
+specs for what you touched. Read [`AGENTS.md`](AGENTS.md) first: it lists the
+rules that apply to every change (MoonScript style, compiled Lua sidecars,
+read-only databases) and indexes the detailed documents in `docs/agents/`.
 
-## Usage hors KOReader
+### For developers
 
-Le CLI `dev-tools/gabc_cli.moon` (compilé en `.lua`) tourne sous LuaJIT nu :
-SHA1 pur, SQLite en sous-processus `sqlite3`, police factice d'exsurge, aucun
-FFI ni MuPDF. Il fait une recherche, écrit le GABC et le SVG d'une pièce, puis
-le pointage, le GABC et le SVG d'un verset de psaume :
+The plugin is written in MoonScript and compiled to Lua. Every `.moon` file
+ships with its compiled `.lua` and a `.lua.sha256` sidecar.
 
 ```
-luajit dev-tools/gabc_cli.lua --db BASE.sqlite \
-    --texte "Prope est iam Dominus, * Veníte, adorémus." \
-    --verset "Sed in lege Dómini volúntas eius, * ..." --ton 8G \
-    --sortie tmp/cli
+tools/refresh-lua.sh                      # recompile Lua files and sidecars
+GABC_LUA=<luajit> sh test/run.sh [spec…]  # targeted specs
+GABC_LUA=<luajit> sh test/cli_smoke.sh    # command-line renderer check
 ```
 
-Sorties : `piece.gabc`, `piece.svg`, `verset.gabc`, `verset.svg`. Preuve
-rejouable : `sh test/cli_smoke.sh` (avec `GABC_LUA` si nécessaire).
-
-Pour un autre hôte (redbean, EPUB, service web), injecter l'adaptateur avant
-tout appel, puis utiliser l'API inchangée :
-
-```lua
-package.path = dir .. "/?.lua;" .. dir .. "/?/init.lua;" .. package.path
-require("gabc_env").set(require "gabc_pure")
-local tones = require "gabc_tones"   -- pur
-local norm = require "gabc_norm"     -- sha1 injecté
-local lookup = require "gabc_lookup" -- sqlite injecté
-local svg = require("gabc_engine").render(tones.psalm_verse(texte, "8G"), 600)
-```
-
-L'adaptateur peut aussi être remplacé pièce par pièce (propre `sha1`,
-`open_db`, `load_font`, `rasterize`, `log`), par exemple pour utiliser un
-autre moteur SVG ou une police réelle côté serveur.
-
-## Tests et développement
-
-```
-tools/refresh-lua.sh                 # recompile .lua + sidecars après un .moon
-GABC_LUA=<luajit> sh test/run.sh     # toutes les specs
-GABC_LUA=<luajit> sh test/run.sh pure_spec.lua finales_spec.lua  # ciblées
-GABC_LUA=<luajit> sh test/cli_smoke.sh
-```
-
-Specs notables : `norm_spec` (497/497 clés), `latin_spec` (43/43),
-`tones_spec` (182/182, dont les balises `<b>`/`<i>` du verset noté aux mêmes
-syllabes que `pointed_text` et leur passage jusqu'au SVG, 29 GABC gravés),
-`pointing_spec` (34 versets jgabc, 862 segments, 1 831 assertions),
-`finales_spec` (74 paires mesurées, 25 GABC gravés), `invitatorium_spec`
-(tons, segments et reprises sur la base d'export, repli v1), `svg_spec` (113
-SVG de référence identiques), `viewer_spec`, `cache_spec` (tous les
-`.lua`/`.sha256` à jour). `test/run.sh` accepte des noms de specs ; utiliser
-`nice` et `timeout`. Décisions de portage et pièges : `docs/agents/port.md`.
-
-## Licence
-
-MIT, voir [`LICENSE`](LICENSE) : copyright exsurge conservé, mentions des
-contributeurs et de ce port. Données NABC (`exsurge/nabc/*`) sous SIL OFL 1.1,
-voir [`LICENSE-OFL.txt`](LICENSE-OFL.txt). Le port de psalmodie suit
-[bbloomf/jgabc](https://github.com/bbloomf/jgabc) (Unlicense, domaine public).
+The public API for other plugins (`gabc_api`, `gabc_lookup`, `gabc_tones`) is
+documented in [`docs/agents/api.md`](docs/agents/api.md). Architecture, the
+dependency-injection contract and porting decisions are in `AGENTS.md` and
+`docs/agents/`.
