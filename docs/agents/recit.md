@@ -450,3 +450,19 @@ Mesure avant (e8ab09b) / après, mêmes 10 dates : (a) 305 ok / 19 écarts →
 tons en repli 22 inchangés. Aucun cas nouveau. Restent en (a) deux préfixes
 non chantés et une note manquante (1D2) ; en (c) des médiantes de cantiques
 dont le membre est plus court que la formule (Magnificat, Benedictus).
+
+### Intonation ornée des cantiques (2026-12-09)
+
+`psalm_verse` avec `opts.solemn` appliquait la médiante ornée mais gardait
+`tone.intonation` : le préfixe orné de `tone.solemn` était écarté par
+`intro = #(parse_notes tone.intonation)`. Désormais, quand la formule
+solennelle est employée, la coupe intonation/médiante est lue dans
+`tone.solemn` elle-même : aucun jeton ouvert dans l'intonation, le premier
+jeton ouvert est la note de récitation qui ouvre la médiante. Mesure sur les
+huit tons : **2 3 2 2 2 2 2 3** jetons, identique au décompte `intonation` de
+jgabc `getGabcTones` (vérifié sous Node). Magnificat 8 solennel :
+`Ma(g) gní(hg) fi(gj) cat(j)` (intonation `g hg gj`, comme GregoBase 20651 et
+8149), médiante ornée à partir de la récitation `jr` ; l'intonation se répète
+à chaque verset (`Et(g) ex(hg) sul(gj) tá(j)`), et `intone = false` part sur
+la tenue. `tones_spec` **225/225** (coupe vérifiée pour les huit tons),
+`euouae_spec` **94/94**, `cache_spec` 43 modules `.lua`/`.sha256` à jour.
