@@ -84,7 +84,7 @@ Sizes: `wc -l src/*.ts` at `40a2f01` (excluding `index.ts`, entry point).
 | TypeScript | MoonScript | Lines |
 | --- | --- | ---: |
 | `Exsurge.Core.ts` | `exsurge/core.moon` | 375 |
-| `Exsurge.Glyphs.ts` | `exsurge/glyphs.moon` (generated data in `exsurge/glyphs.lua` + functions ported by hand) | 1362 |
+| `Exsurge.Glyphs.ts` | `exsurge/glyphs.lua` (generated data + functions ported by hand) | 1362 |
 | `Exsurge.Gabc.ts` | `exsurge/gabc.moon` | 4598 |
 | `Exsurge.Chant.ts` | `exsurge/chant.moon` | 2309 |
 | `Exsurge.Chant.Neumes.ts` | `exsurge/neumes.moon` | 2034 |
@@ -100,7 +100,7 @@ Sizes: `wc -l src/*.ts` at `40a2f01` (excluding `index.ts`, entry point).
 | `gabcEscapes.ts` | `exsurge/gabcescapes.moon` | 31 |
 | `addAccent.ts` | `exsurge/addaccent.moon` | 20 |
 | `makeLigature.ts` | `exsurge/makeligature.moon` | 10 |
-| `greextraGlyphs.ts` | `exsurge/grextraglyphs.moon` | 82 |
+| `greextraGlyphs.ts` | `exsurge/greextraglyphs.moon` | 82 |
 
 `exsurge/oop.moon` is the inheritance utility (no corresponding TS).
 `exsurge/glyphs.lua` is generated: it contains `svgSrc`, `paths`, `bounds`,

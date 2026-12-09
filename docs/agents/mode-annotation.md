@@ -29,7 +29,7 @@ neither `annotation:` nor `mode:`, hence the absence of annotation until now.
 becomes a Roman numeral by default, configurable with
 `\gresetmodenumbersystem` (`score.y:800-814`;
 `src/gregoriotex/gregoriotex-write.c:4717-4729`). Local sources:
-`docs/gregorio-feature-gap.md` §1.
+`docs/gregorio-feature-gap.md` §1, a document not present in this repository.
 
 **Gregobase office database** (`sqlite3 -readonly
 /home/jacques/Musique/Gregorien/gabc/data/export/gregobase-office.sqlite`):

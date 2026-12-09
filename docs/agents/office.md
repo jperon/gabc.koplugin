@@ -8,7 +8,8 @@ Sources checked (read-only):
 
 - real text of 2026-12-06 (Second Sunday of Advent, I class), all hours,
   generated exactly like `plugin.moon:showOfficeForDate` by
-  `dev-tools/cantus_probe.moon` (`breviarium.office_hours.office`, database
+  `dev-tools/cantus_probe.moon`, a tool not present in this repository
+  (`breviarium.office_hours.office`, database
   `~/programmes/liturgia/verif-office/brevdata/data/current.sqlite3`, version
   `Rubrics 1960 - 1960`): `tmp/recit-office-2026-12-06.txt`, 1,441 lines;
 - `Liber Usualis` 1961/1962, local text
@@ -25,7 +26,8 @@ Sources checked (read-only):
 
 63 `Ant.` lines (38 distinct texts), 8 hymn markers and 5 responsories go
 through `gabc_lookup` and are engraved when a score exists. The
-`cantus_probe.moon --dates 2026-12-06` probe gives the coverage: see
+`cantus_probe.moon --dates 2026-12-06` probe (tool not present in this
+repository) gives the coverage: see
 `tmp/recit-j1-probe.log`.
 
 ### Sung but non-notated elements — frequencies
