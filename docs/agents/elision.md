@@ -1,17 +1,17 @@
-# Élision `<e>` : voyelle géante dans le SVG
+# `<e>` elision: giant vowel in the SVG
 
-## Symptôme
+## Symptom
 
-Hymne « Jesu Redemptor omnium » (Vêpres de Noël) : les voyelles élidées
-sortent en italique à la taille de la lettrine et chevauchent le texte
-(« ant[e] originem », « Sacrát[a] ab », « Patr[e] et »). Capture de référence :
+Hymn "Jesu Redemptor omnium" (Christmas Vespers): the elided vowels came out in
+italic at drop-cap size and overlapped the text ("ant[e] originem",
+"Sacrát[a] ab", "Patr[e] et"). Reference screenshot:
 `/home/jacques/programmes/liturgia/verif-office/tmp/u-ui-cantus-4/vesperae-hymnus-91.png`.
 
-## Chant et GABC
+## Chant and GABC
 
-La capture correspond à `chants.id = 3001` (version `Solesmes 1961`,
-`Liber Usualis` 1961, p. 365). Les élisions y sont écrites `<e>…</e>` dans des
-accolades :
+The screenshot corresponds to `chants.id = 3001` (version `Solesmes 1961`,
+`Liber Usualis` 1961, p. 365). There the elisions are written `<e>…</e>` inside
+braces:
 
 ```
 (c4) JE(c)su(d) Red(eg)ém(gf)ptor(ede) ó(f')mni(e)um,(d.) (;)
@@ -22,74 +22,73 @@ Sa(hi)rá(g)t{<e>a</e>}(g) ab(fg) al(e)vo(dc) Vír(d)gi(de)nis(e.) (;)
 Cum(hi) Pa(g)tr{<e>e</e>}(g) et(fg) al(e)mo(dc) Spí(d)ri(de)tu,(e.) (;)
 ```
 
-Deux autres versions du même hymne existent : `id = 12894`
-(`<i>e</i>`, `italicMeansElision`) et `id = 16510` (`<e>` avec NABC).
+Two other versions of the same hymn exist: `id = 12894` (`<i>e</i>`,
+`italicMeansElision`) and `id = 16510` (`<e>` with NABC).
 
 ## Cause
 
-Exsurge rend `<e>` comme `font-style: italic; font-size: 90%` (la même table
-`fontStyleDictionary` dans `src/Exsurge.Drawing.ts` et `dist/exsurge.min.js`) :
-le pourcentage est relatif à la taille du `<text>` parent, donc la voyelle
-reste à la taille du lyrique. C'est correct dans un navigateur et dans le SVG
-de référence de l'oracle.
+Exsurge renders `<e>` as `font-style: italic; font-size: 90%` (the same
+`fontStyleDictionary` table in `src/Exsurge.Drawing.ts` and
+`dist/exsurge.min.js`): the percentage is relative to the size of the parent
+`<text>`, so the vowel stays at lyric size. That is correct in a browser and in
+the oracle's reference SVG.
 
-MuPDF, lui, analyse la valeur d'un `style` inline avec `fz_strtof` sans traiter
-le `%` (`source/svg/svg-parse.c`, `svg_parse_number_from_style`) : `90%`
-devient **90 unités absolues**, soit ≈ 4 × la taille du lyrique (21,6 dans le
-viewer) et l'ordre de grandeur de la lettrine (96). Le `%` n'est correctement
-interprété que dans l'attribut `font-size`, via `svg_parse_length` — chemin que
-le port n'emprunte pas pour les `<tspan>`.
+MuPDF, however, parses an inline `style` value with `fz_strtof` without
+handling the `%` (`source/svg/svg-parse.c`, `svg_parse_number_from_style`):
+`90%` becomes **90 absolute units**, i.e. ≈ 4 × the lyric size (21.6 in the
+viewer) and the order of magnitude of the drop cap (96). The `%` is only
+interpreted correctly in the `font-size` attribute, through `svg_parse_length`
+— a path the port does not take for `<tspan>`.
 
-Le shim `gabc_engine.inline_text_styles` ne recopiait que la taille de la
-classe sur les `<text>` ; il laissait le `style` des `<tspan>` tel quel.
+The `gabc_engine.inline_text_styles` shim only copied the class size onto
+`<text>`; it left the `<tspan>` `style` as is.
 
-## Correctif
+## Fix
 
-`inline_text_styles` résout désormais les pourcentages des styles inline des
-`<tspan>` en taille absolue (`90%` de 21,6 → `19.44px`), après avoir recopié la
-taille du `<text>` parent. Le SVG de l'oracle n'est pas touché : le shim ne
-sert qu'au visualiseur.
+`inline_text_styles` now resolves the percentages of inline `<tspan>` styles to
+an absolute size (`90%` of 21.6 → `19.44px`), after copying the parent `<text>`
+size. The oracle SVG is untouched: the shim is only used by the viewer.
 
-## Balises voisines dans la base (4 361 chants)
+## Neighbouring tags in the database (4,361 chants)
 
-| balise | chants | occurrences | remarque |
+| tag | chants | occurrences | remark |
 | --- | ---: | ---: | --- |
-| `<e>` | 96 | 275 | corrigée ici (italique 90 %, MuPDF lisait 90 absolu) |
-| `<i>` | 126 | 298 | italique sans `%`, déjà correcte |
-| `<sp>` | 486 | 603 | petites capitales / rubrication, hors défaut |
-| `<v>` | 216 | 227 | traduction, hors défaut |
-| `<c>` | 45 | 59 | rubric, hors défaut |
-| `<sc>` | 5 | 23 | `font-variant` non géré par MuPDF |
-| `<b>` | 1 | 1 | gras, hors défaut |
-| `<alt>` | 5 | 5 | texte alternatif |
+| `<e>` | 96 | 275 | fixed here (italic 90 %, MuPDF read 90 absolute) |
+| `<i>` | 126 | 298 | italic without `%`, already correct |
+| `<sp>` | 486 | 603 | small caps / rubrication, out of scope |
+| `<v>` | 216 | 227 | translation, out of scope |
+| `<c>` | 45 | 59 | rubric, out of scope |
+| `<sc>` | 5 | 23 | `font-variant` not handled by MuPDF |
+| `<b>` | 1 | 1 | bold, out of scope |
+| `<alt>` | 5 | 5 | alternative text |
 | `<nlba>` | 13 | 22 | NABC |
-| `<eu>` | 1 346 | 1 346 | NABC |
+| `<eu>` | 1,346 | 1,346 | NABC |
 | `<tt>`, `<u>`, `<ul>`, `<font>` | 0 | 0 | — |
 
-Seul `<e>` combine un pourcentage avec l'analyse de style de MuPDF ; c'est le
-seul cas de ce défaut.
+Only `<e>` combines a percentage with MuPDF's style parsing; it is the only
+case of this defect.
 
-## Vérification visuelle
+## Visual check
 
-Rendus `gabc_api.render_png` du chant 3001 à 772 px de large (mêmes réglages,
-même police) :
+`gabc_api.render_png` renderings of chant 3001 at 772 px wide (same settings,
+same font):
 
-- `tmp/elision-avant.png` (master) : les trois élisions (`ante`, `Sacráta`,
-  `Patre`) sont des italiques géantes de la hauteur de la lettrine, posées sur
-  la portée et le texte voisin.
-- `tmp/elision-apres.png` (ce correctif) : `ante`, `Sacráta`, `Patre` gardent
-  une petite italique à la taille du lyrique, alignée sur la syllabe ; la
-  lettrine `J` reste unique et à sa taille. Les portées, les coupures de ligne
-  et le reste du texte sont identiques.
+- `tmp/elision-avant.png` (master): the three elisions (`ante`, `Sacráta`,
+  `Patre`) are giant italics as tall as the drop cap, sitting on the staff and
+  the neighbouring text.
+- `tmp/elision-apres.png` (this fix): `ante`, `Sacráta`, `Patre` keep a small
+  italic at lyric size, aligned with the syllable; the drop cap `J` stays
+  unique and at its size. The staves, line breaks and the rest of the text are
+  identical.
 
-La spec `test/elision_spec` vérifie sur le SVG : une seule lettrine, une seule
-élision italique, taille = 90 % du lyrique (12,96 px pour un lyrique à
-14,4 px), aucun `%` laissé dans un style, positions x/y et nombre de
-`<text>`/`<tspan>` inchangés. `svg_spec` reste à 117/117 identique à l'oracle
-(le SVG d'exsurge n'est pas modifié).
+The `test/elision_spec` spec checks on the SVG: a single drop cap, a single
+italic elision, size = 90 % of the lyric (12.96 px for a 14.4 px lyric), no `%`
+left in a style, x/y positions and number of `<text>`/`<tspan>` unchanged.
+`svg_spec` stays 117/117 identical to the oracle (the exsurge SVG is not
+modified).
 
-Contre-épreuve : le SVG de référence produit par exsurge sous Node pour le même
-chant (`tmp/elision-ref.svg`, mêmes `style="font-size: 90%"`) rendu par le même
-MuPDF (`tmp/elision-ref-mupdf.png`) montre exactement les mêmes élisions
-géantes. Le défaut est donc l'interprétation du `%` par MuPDF, pas une
-divergence du port.
+Counter-check: the reference SVG produced by exsurge under Node for the same
+chant (`tmp/elision-ref.svg`, same `style="font-size: 90%"`) rendered by the
+same MuPDF (`tmp/elision-ref-mupdf.png`) shows exactly the same giant elisions.
+The defect is therefore MuPDF's interpretation of the `%`, not a divergence of
+the port.
