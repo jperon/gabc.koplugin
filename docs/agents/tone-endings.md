@@ -88,11 +88,11 @@ code), not an invented cadence.
 ## Sources
 
 - *Liber Usualis*, 1961/1962, "The Eight Tones of the Psalms", pp. 112–117,
-  `~/Musique/Gregorien/liber-usualis-1961.pdf` (text layer, read-only): PDF
+  local PDF (text layer, read-only): PDF
   pages 224–229 checked for the rubrics "First Tone" to "Eighth Tone"; the note
   pitches are not extractable from the text layer.
 - GregoBase, *Toni Communes* 18352–18366
-  (`~/Musique/Gregorien/gabc/data/gregobase.sqlite`, read-only): the
+  (local `gregobase.sqlite`, read-only): the
   `<alt><c><b>…</b>` of chants 18352–18362 carry the printed names of the
   differences and their GABC notes; `sources` gives the pages of the
   *Antiphonale Romanum II* (p. 738–740) and of the *Antiphonale monasticum I*
@@ -100,7 +100,7 @@ code), not an invented cadence.
 - [bbloomf/jgabc](https://github.com/bbloomf/jgabc), `psalmtone.js`, table
   `g_tones` l. 100–240 (Unlicense): `1.g2`, `2. monasticus`, `8.G*`, `7.c`
   etc.
-- *Antiphonale Monasticum*, `~/Musique/Gregorien/AntiphonaleMonasticum.pdf`:
+- *Antiphonale Monasticum*, local PDF:
   the toni communes are printed there p. 510–511 (mention taken up by
   GregoBase 18352–18353); no additional difference could be read there.
 

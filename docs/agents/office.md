@@ -9,12 +9,10 @@ Sources checked (read-only):
 - real text of 2026-12-06 (Second Sunday of Advent, I class), all hours,
   generated exactly like `plugin.moon:showOfficeForDate` by
   `dev-tools/cantus_probe.moon`, a tool not present in this repository
-  (`breviarium.office_hours.office`, database
-  `~/programmes/liturgia/verif-office/brevdata/data/current.sqlite3`, version
+  (`breviarium.office_hours.office`, local breviarium database, version
   `Rubrics 1960 - 1960`): `tmp/recit-office-2026-12-06.txt`, 1,441 lines;
-- `Liber Usualis` 1961/1962, local text
-  `~/Musique/Gregorien/liber-usualis-1961.pdf` (pages cited below);
-- GregoBase: `~/Musique/Gregorien/gabc/data/gregobase.sqlite` (21,086 chants,
+- `Liber Usualis` 1961/1962, local PDF (pages cited below);
+- GregoBase: local `gregobase.sqlite` (21,086 chants,
   table `gabc_files`) and Office export
   `data/export/gregobase-office.sqlite` (4,555 chants);
 - `breviarium.koplugin/lib/breviarium/render/cantus.moon`: currently only
@@ -268,9 +266,9 @@ latin_spec.lua cache_spec.lua`.
 
 ### J4 fix — pointing conforming to jgabc (2026-12-07)
 
-The discrepancy measured in
-`/tmp/breviarium-worktrees/psalmi/docs/agents/cantus.md` ("Pointage des
-versets", 10 out of 10 verses diverging) is corrected in gabc.koplugin.
+The discrepancy measured earlier in the breviarium project notes
+("Pointage des versets", 10 out of 10 verses diverging) is corrected in
+gabc.koplugin.
 Each cause was rechecked in jgabc (commit `ae42fa8`):
 
 - default accents: `psalmtone.js:493–504` gives an accent only to two-syllable

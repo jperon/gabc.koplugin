@@ -16,3 +16,12 @@
 bin/
 tmp/
 node_modules/
+
+# SQLite side files (the small *.sqlite test fixtures are tracked)
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+
+# Crash dumps
+core
+core.*

@@ -4,8 +4,9 @@
 
 Hymn "Jesu Redemptor omnium" (Christmas Vespers): the elided vowels came out in
 italic at drop-cap size and overlapped the text ("ant[e] originem",
-"Sacrát[a] ab", "Patr[e] et"). Reference screenshot:
-`/home/jacques/programmes/liturgia/verif-office/tmp/u-ui-cantus-4/vesperae-hymnus-91.png`.
+"Sacrát[a] ab", "Patr[e] et"). Reference screenshot: a local KOReader
+capture of the hymn page (`vesperae-hymnus-91.png`, not included in this
+repository).
 
 ## Chant and GABC
 

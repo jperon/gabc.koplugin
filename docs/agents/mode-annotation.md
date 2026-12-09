@@ -31,8 +31,8 @@ becomes a Roman numeral by default, configurable with
 `src/gregoriotex/gregoriotex-write.c:4717-4729`). Local sources:
 `docs/gregorio-feature-gap.md` §1, a document not present in this repository.
 
-**Gregobase office database** (`sqlite3 -readonly
-/home/jacques/Musique/Gregorien/gabc/data/export/gregobase-office.sqlite`):
+**Gregobase office database** (local `gregobase-office.sqlite` export,
+queried read-only):
 
 | measurement | value |
 | --- | ---: |
@@ -51,10 +51,9 @@ beyond the first `%%`.
 **Form retained: Arabic numerals.** In the local Gregorian corpus from the
 Solesmes editions, the annotation above the initial is an Arabic numeral
 followed by the differentia: `annotation: 8g` (756 times), `1g` (252),
-`1f` (236), `2d` (212), `3.b`, `4e`… (files
-`/home/jacques/Musique/Gregorien/gabc/arborescence_par_office/...`, e.g.
-`10678_sitivit_in_te.gabc`). Gregorio can write both forms, but its default is
-Roman; to resemble the Solesmes books, the port sets
+`1f` (236), `2d` (212), `3.b`, `4e`… (files of the local GABC corpus, e.g.
+`10678_sitivit_in_te.gabc`). Gregorio can write both forms, but its default
+is Roman; to resemble the Solesmes books, the port sets
 `modeNumberSystem = "arabic"`.
 
 ## J2 — Rendering
