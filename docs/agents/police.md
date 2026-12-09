@@ -72,6 +72,21 @@ Texte de base 60 px, `initial-style: 2`, LinLibertine_DR.otf :
 | hauteur du tracé de la lettrine | 10,48 px | 80,55 px |
 | hauteur du tracé de « ó » | 10,69 px | 36,07 px |
 
+## Signes d'office ℣/℟ (2026-12-09)
+
+`<sp>V/</sp>.`/`<sp>R/</sp>.` (notation GABC standard) et les ℣/℟ littéraux
+(y compris via l'échappement `$`) sont dessinés par `gabc_font` avec la police
+du texte : le glyphe U+2123/U+211F quand elle l'a (Noto Serif l'a, plage
+2100-215f), sinon la lettre V/R barrée d'un trait horizontal, comme les
+VBar/RBar de Gregorio (Nimbus, police MuPDF par défaut, ne les a pas). La
+police de signes d'exsurge (« Exsurge Characters »), qui n'est pas livrée
+avec le plugin, écrit `v`/`r` : `map_office_sign` les ramène à ℣/℟ avant la
+mesure et le tracé. L'avance est celle de la lettre (la barre ne l'élargit
+pas), et le signe ne prend jamais la place d'une lettrine.
+
+Vérification : `test/office_signs_spec.lua` (glyphe réel, composition avec
+barre, `<sp>V/</sp>`/`<sp>R/</sp>` et `a/` inchangé).
+
 ## Vérification
 
 - `test/font_scale_spec.lua` : métriques OTF/TTF contre FreeType, largeur du

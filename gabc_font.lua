@@ -17,6 +17,14 @@ local STYLES = {
   "Bold",
   "BoldItalic"
 }
+local OFFICE_SIGNS = {
+  [0x2123] = {
+    letter = 0x56
+  },
+  [0x211F] = {
+    letter = 0x52
+  }
+}
 local SYNTHETIC_BOLD = 0.02
 local OPTICAL_VARIANTS = {
   "Display",
@@ -196,6 +204,25 @@ contour_path = function(outline, first, last, transform)
   out[#out + 1] = "Z"
   return table.concat(out, " ")
 end
+local office_bar
+office_bar = function(transform, metrics, factor, units_per_em)
+  local width = tonumber(metrics.width) * factor
+  local height = tonumber(metrics.height) * factor
+  local bearing_x = tonumber(metrics.horiBearingX) * factor
+  local bearing_y = tonumber(metrics.horiBearingY) * factor
+  local thickness = math.max(height * 0.08, units_per_em * 0.035)
+  local half = thickness / 2
+  local mid = bearing_y - height * 0.55
+  local x0 = bearing_x
+  local x1 = bearing_x + width
+  return table.concat({
+    "M" .. transform(x0, mid - half),
+    "L" .. transform(x1, mid - half),
+    "L" .. transform(x1, mid + half),
+    "L" .. transform(x0, mid + half),
+    "Z"
+  }, " ")
+end
 local new_measure_font
 new_measure_font = function(path, index)
   local loaded = load_face(path, index)
@@ -215,6 +242,17 @@ new_measure_font = function(path, index)
   if units_per_em == 0 then
     units_per_em = 1000
   end
+  local office_codepoint
+  office_codepoint = function(cp)
+    local sign = OFFICE_SIGNS[cp]
+    if not (sign) then
+      return cp, false
+    end
+    if ft.FT_Get_Char_Index(face, cp) ~= 0 then
+      return cp, false
+    end
+    return sign.letter, true
+  end
   local layout
   layout = function(text)
     local pen = 0
@@ -225,7 +263,8 @@ new_measure_font = function(path, index)
     local _list_0 = codepoints(text)
     for _index_0 = 1, #_list_0 do
       local cp = _list_0[_index_0]
-      local glyph_index = ft.FT_Get_Char_Index(face, cp)
+      local draw_cp = office_codepoint(cp)
+      local glyph_index = ft.FT_Get_Char_Index(face, draw_cp)
       if previous and previous ~= 0 and glyph_index ~= 0 then
         pen = pen + kerning(face, previous, glyph_index)
       end
@@ -273,11 +312,12 @@ new_measure_font = function(path, index)
     for _index_0 = 1, #_list_0 do
       local cp = _list_0[_index_0]
       local target = face
-      local glyph_index = ft.FT_Get_Char_Index(face, cp)
+      local draw_cp, barred = office_codepoint(cp)
+      local glyph_index = ft.FT_Get_Char_Index(face, draw_cp)
       local factor = 1
       if glyph_index == 0 and fallback then
         target = fallback.face
-        glyph_index = ft.FT_Get_Char_Index(target, cp)
+        glyph_index = ft.FT_Get_Char_Index(target, draw_cp)
         factor = units_per_em / fallback.unitsPerEm
       end
       if previous and previous_target == face and target == face and previous ~= 0 and glyph_index ~= 0 then
@@ -305,6 +345,9 @@ new_measure_font = function(path, index)
         end
         if factor ~= 1 then
           glyph_outline.points = saved_points
+        end
+        if barred then
+          parts[#parts + 1] = office_bar(transform, metrics, factor, units_per_em)
         end
       end
       pen = pen + (advance * factor)
@@ -456,6 +499,22 @@ local normalize_space
 normalize_space = function(text)
   return text:gsub("%s+", " ")
 end
+local OFFICE_LETTERS = {
+  v = "℣",
+  V = "℣",
+  r = "℟",
+  R = "℟"
+}
+local map_office_sign
+map_office_sign = function(span)
+  local family = span.properties and span.properties["font-family"]
+  if family and family:find("Exsurge Characters", 1, true) then
+    span.text = span.text:gsub("^%s*([vVrR])", function(c)
+      return OFFICE_LETTERS[c]
+    end)
+  end
+  return span
+end
 local span_info
 span_info = function(text, attrs, inherited_size)
   local properties = style_properties(attribute(attrs, "style"))
@@ -530,7 +589,7 @@ outline_svg = function(svg, font)
         if before ~= "" then
           spans[#spans + 1] = span_info(before, "", size)
         end
-        spans[#spans + 1] = span_info(span_text, span_attrs, size)
+        spans[#spans + 1] = map_office_sign(span_info(span_text, span_attrs, size))
         pos = last + 1
       else
         local rest = content:sub(pos)

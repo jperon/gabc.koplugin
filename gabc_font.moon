@@ -46,6 +46,14 @@ BASE_TEXT_SIZE = 18
 -- Styles du contrat exsurge, dans l'ordre où on les essaie.
 STYLES = { "Regular", "Italic", "Bold", "BoldItalic" }
 
+-- Signes d'office ℣ (U+2123) et ℟ (U+211F). La police du texte les dessine
+-- quand elle les a ; sinon on trace sa lettre V/R et on la barre, comme les
+-- VBar/RBar de Gregorio : le signe ne dépend jamais de la police de l'office.
+OFFICE_SIGNS = {
+  [0x2123]: { letter: 0x56 }  -- ℣ -> V
+  [0x211F]: { letter: 0x52 }  -- ℟ -> R
+}
+
 -- Épaisseur du gras synthétique, en fraction de l'em (2 %). Le trait est
 -- centré sur le contour : chaque glyphe élargit l'avance d'une épaisseur.
 SYNTHETIC_BOLD = 0.02
@@ -196,6 +204,28 @@ contour_path = (outline, first, last, transform) ->
   out[#out + 1] = "Z"
   table.concat out, " "
 
+-- Barre d'un signe d'office composé (℣/℟ absent de la police) : trait
+-- horizontal traversant la lettre V/R à mi-hauteur de son encre, comme les
+-- VBar/RBar de Gregorio. Les métriques sont celles du glyphe chargé,
+-- ramenées dans les unités de la police principale par `factor`.
+office_bar = (transform, metrics, factor, units_per_em) ->
+  width = tonumber(metrics.width) * factor
+  height = tonumber(metrics.height) * factor
+  bearing_x = tonumber(metrics.horiBearingX) * factor
+  bearing_y = tonumber(metrics.horiBearingY) * factor
+  thickness = math.max height * 0.08, units_per_em * 0.035
+  half = thickness / 2
+  mid = bearing_y - height * 0.55
+  x0 = bearing_x
+  x1 = bearing_x + width
+  table.concat {
+    "M" .. transform(x0, mid - half)
+    "L" .. transform(x1, mid - half)
+    "L" .. transform(x1, mid + half)
+    "L" .. transform(x0, mid + half)
+    "Z"
+  }, " "
+
 new_measure_font = (path, index) ->
   loaded = load_face path, index
   face = loaded.face
@@ -211,6 +241,13 @@ new_measure_font = (path, index) ->
       0
   units_per_em = tonumber face.units_per_EM
   units_per_em = 1000 if units_per_em == 0
+  -- Point de code à charger pour `cp` dans `face` : le signe d'office lui-même
+  -- si la police le dessine, sinon sa lettre (V/R), que `outline` barre.
+  office_codepoint = (cp) ->
+    sign = OFFICE_SIGNS[cp]
+    return cp, false unless sign
+    return cp, false if ft.FT_Get_Char_Index(face, cp) != 0
+    sign.letter, true
   layout = (text) ->
     pen = 0
     previous = nil
@@ -218,7 +255,8 @@ new_measure_font = (path, index) ->
     max_y = -math.huge
     min_y = math.huge
     for cp in *codepoints text
-      glyph_index = ft.FT_Get_Char_Index face, cp
+      draw_cp = office_codepoint cp
+      glyph_index = ft.FT_Get_Char_Index face, draw_cp
       -- Même crénage que dans outline : le couple précédent/courant, dans la
       -- même face, en unités de police. Un glyphe absent (index 0) est rendu
       -- par la police de repli, sans crénage : outline fait de même.
@@ -259,11 +297,12 @@ new_measure_font = (path, index) ->
       " " .. format_number(sx) .. " " .. format_number(sy)
     for cp in *codepoints text
       target = face
-      glyph_index = ft.FT_Get_Char_Index face, cp
+      draw_cp, barred = office_codepoint cp
+      glyph_index = ft.FT_Get_Char_Index face, draw_cp
       factor = 1
       if glyph_index == 0 and fallback
         target = fallback.face
-        glyph_index = ft.FT_Get_Char_Index target, cp
+        glyph_index = ft.FT_Get_Char_Index target, draw_cp
         factor = units_per_em / fallback.unitsPerEm
       -- Même crénage que layout, et seulement quand le glyphe vient de la
       -- face principale (le repli n'a pas de crénage dans layout non plus).
@@ -290,6 +329,8 @@ new_measure_font = (path, index) ->
           parts[#parts + 1] = contour_path glyph_outline, first, last, transform
           first = last + 1
         glyph_outline.points = saved_points if factor != 1
+        if barred
+          parts[#parts + 1] = office_bar transform, metrics, factor, units_per_em
       pen += advance * factor
       previous = glyph_index
       previous_target = target
@@ -406,6 +447,17 @@ unescape_xml = (text) ->
 normalize_space = (text) ->
   text\gsub "%s+", " "
 
+-- Signes d'office de la police de signes d'exsurge (absente du plugin) : elle
+-- écrit v/r, ce sont les glyphes ℣/℟. gabc_font les dessine avec la police du
+-- texte (ou la lettre barrée quand elle ne les a pas).
+OFFICE_LETTERS = { v: "℣", V: "℣", r: "℟", R: "℟" }
+
+map_office_sign = (span) ->
+  family = span.properties and span.properties["font-family"]
+  if family and family\find "Exsurge Characters", 1, true
+    span.text = span.text\gsub "^%s*([vVrR])", (c) -> OFFICE_LETTERS[c]
+  span
+
 -- Un fragment de texte avec son style résolu.
 span_info = (text, attrs, inherited_size) ->
   properties = style_properties attribute attrs, "style"
@@ -464,7 +516,7 @@ outline_svg = (svg, font) ->
       if first
         before = content\sub pos, first - 1
         spans[#spans + 1] = span_info before, "", size if before != ""
-        spans[#spans + 1] = span_info span_text, span_attrs, size
+        spans[#spans + 1] = map_office_sign span_info span_text, span_attrs, size
         pos = last + 1
       else
         rest = content\sub pos
