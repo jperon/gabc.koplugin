@@ -219,6 +219,14 @@ ported. `updateMappingsFromSource` and serialisation are not ported
   - `fixture-dextera-domini-verse-1.gabc`: `render_svg` 112.0 ms, opening
     112.1 ms, MuPDF page 1 8.1 ms, SVG 760×621, 1 page.
   No hot spot beyond the 2 s budget; nothing was optimised.
+- **Line layout cache (memory).** `ChantScore.lineLayoutInputs`, which lets a
+  relayout reuse lines inside one render, is now per score. It used to be
+  module-level, so every rendered `ChantLine` stayed reachable with its whole
+  notation graph. On 50 corpus pieces, heap after a full collection
+  (emulator LuaJIT): 15.2 MB before, 2.5 MB after. A weak table would not have
+  sufficed: a notation points back at its line (`notation.line = self`), so
+  the cache value would keep its own key alive. `test/line_layout_cache_spec`
+  checks with a weak witness that no `ChantLine` survives a render.
 
 
 ### Persisted settings and navigation
