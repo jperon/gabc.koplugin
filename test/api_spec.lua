@@ -92,7 +92,7 @@ local sized = api.render_png(gabc, {
 })
 assert(sized and sized ~= path, "text_size_px doit faire partie de l'empreinte")
 assert(api.path_for(gabc, { width_px = 640, cache_dir = cache_dir,
-    text_size_px = 24, note_scale = 1.5 }) == sized,
+    text_size_px = 24, note_scale = 1.5, staff_line_red = false }) == sized,
     "path_for doit nommer comme render_png")
 local _, base_text = env.get().font_sizes()
 local lyric = env.get().scale(base_text) * engine.text_scale * 0.9
