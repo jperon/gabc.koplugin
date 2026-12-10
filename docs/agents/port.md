@@ -185,6 +185,20 @@ ported. `updateMappingsFromSource` and serialisation are not ported
   17, `gregoriotex-spaces.tex`) = 2.0314 × "//". Measured at `staffInterval`
   6: 7.5 px before, 12.19 px after (0.625 → 1.016 interline); simple bars and
   half-bars keep their space. Checked by `test/divider_spacing_spec.lua`.
+- **Space after the clef under justification.** When a line overflows by
+  more than the sum of its condensable spaces, `justifyElements` used a
+  multiplier below −1 and removed more space than each space had to give:
+  the first note could pass under the opening clef (visible on the reader
+  with a drop cap and large text). The multiplier is now clamped to −1
+  (`exsurge/chantline.moon`, local extension): a space never shrinks below
+  `total × (1 − condensingTolerance)`. Measured on `deus_festal` at width
+  1036, staff interval 14.65: clef→first note −5.80 px before, 12.82 px
+  after at text 60 (real font); −7.42 → 12.82 at text 44 (fake font).
+  `test/clef_spacing_spec.lua` pins it. Gregorio's own `spaceafterlineclef`
+  (0.23 cm, shrink 0.01367 cm, `gregoriotex-gsp-default.tex:137-140`) is
+  larger than exsurge's nominal 1.25 staff interval: raising the nominal
+  space would change every reference SVG, so the clamp only removes the
+  over-compression and keeps the oracle's spacing.
 - **NABC.** `gabc_engine.render` reads the `nabc-lines` header and passes
   `nabcFont = "gregall"` to `render_svg`: exsurge only draws NABC if a font is
   supplied, and the GABC does not name its own (Gregorio chooses it with
