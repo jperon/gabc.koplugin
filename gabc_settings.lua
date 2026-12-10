@@ -25,6 +25,7 @@ local ROTATION_KEY = "gabc_rotation"
 local FOOTER_KEY = "gabc_footer_visible"
 local STAFF_RED_KEY = "gabc_staff_lines_red"
 local STAFF_COLOR_KEY = "gabc_staff_line_color"
+local ORTHO_KEY = "gabc_orthography_1962"
 local DEFAULT_STAFF_COLOR = "#ff0000"
 local MIN_NOTE = 10
 local MAX_NOTE = 400
@@ -94,6 +95,17 @@ local save_footer_visible
 save_footer_visible = function(visible)
   local value = visible ~= false
   G_reader_settings:saveSetting(FOOTER_KEY, value)
+  G_reader_settings:flush()
+  return value
+end
+local get_orthography_1962
+get_orthography_1962 = function()
+  return G_reader_settings:readSetting(ORTHO_KEY) ~= false
+end
+local save_orthography_1962
+save_orthography_1962 = function(enabled)
+  local value = enabled ~= false
+  G_reader_settings:saveSetting(ORTHO_KEY, value)
   G_reader_settings:flush()
   return value
 end
@@ -444,6 +456,7 @@ M = {
   DEFAULT = DEFAULT,
   STAFF_RED_KEY = STAFF_RED_KEY,
   STAFF_COLOR_KEY = STAFF_COLOR_KEY,
+  ORTHO_KEY = ORTHO_KEY,
   DEFAULT_STAFF_COLOR = DEFAULT_STAFF_COLOR,
   MIN_NOTE = MIN_NOTE,
   MAX_NOTE = MAX_NOTE,
@@ -480,6 +493,8 @@ M = {
   save_footer_visible = save_footer_visible,
   get_staff_lines_red = get_staff_lines_red,
   save_staff_lines_red = save_staff_lines_red,
+  get_orthography_1962 = get_orthography_1962,
+  save_orthography_1962 = save_orthography_1962,
   get_staff_line_color = get_staff_line_color,
   save_staff_line_color = save_staff_line_color,
   staff_line_color = staff_line_color,
@@ -657,6 +672,18 @@ M = {
         end
       }
     }
+    table.insert(items, {
+      text = _("1962 spelling"),
+      checked_func = function()
+        return M.get_orthography_1962()
+      end,
+      callback = function()
+        M.save_orthography_1962(not M.get_orthography_1962())
+        if on_change then
+          return on_change("layout")
+        end
+      end
+    })
     table.insert(items, {
       text = _("Red staff lines"),
       checked_func = function()

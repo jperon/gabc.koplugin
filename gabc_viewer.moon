@@ -83,9 +83,11 @@ Viewer = with InputContainer\extend
     @text_scale = Settings.get Settings.TEXT_KEY
     @nabc_scale = Settings.get Settings.NABC_KEY
     @staff_line_color = Settings.staff_line_color!
+    @orthography_1962 = Settings.get_orthography_1962!
     @footer_visible = Settings.get_footer_visible!
     Gabc_engine.set_sizes @note_scale / 100, @text_scale / 100, @nabc_scale / 100
     Gabc_engine.set_staff_line_color @staff_line_color
+    Gabc_engine.set_orthography_1962 @orthography_1962
     pages, err = Gabc_engine.open @path, @w, @h, @footer_height!,
       @margin_x, @margin_y
     if pages
@@ -129,8 +131,10 @@ Viewer = with InputContainer\extend
 
   .reopen = =>
     @staff_line_color = Settings.staff_line_color!
+    @orthography_1962 = Settings.get_orthography_1962!
     Gabc_engine.set_sizes @note_scale / 100, @text_scale / 100, @nabc_scale / 100
     Gabc_engine.set_staff_line_color @staff_line_color
+    Gabc_engine.set_orthography_1962 @orthography_1962
     pages, err = Gabc_engine.open @path, @open_w, @open_h, @footer_height!,
       @margin_x, @margin_y
     unless pages
@@ -163,6 +167,7 @@ Viewer = with InputContainer\extend
     @text_scale = Settings.get Settings.TEXT_KEY
     @nabc_scale = Settings.get Settings.NABC_KEY
     @staff_line_color = Settings.staff_line_color!
+    @orthography_1962 = Settings.get_orthography_1962!
     @footer_visible = Settings.get_footer_visible!
     if reason == "visual"
       UIManager\setDirty @, "ui"

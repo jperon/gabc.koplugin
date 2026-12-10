@@ -79,3 +79,4 @@ file or in `README.md` (meant for humans). One line per document:
 - `docs/agents/mode-annotation.md` — mode annotation above the drop cap. Read before touching `annotation:` or the rubric colour.
 - `docs/agents/fonts.md` — OTF/TTF font metrics, text size, bold fallback, ℣/℟ signs. Read before touching `gabc_font` or text measurement.
 - `docs/agents/line-breaks.md` — line breaks inside a syllable (unison, note thresholds). Read before touching `chantline`/`linebreaking`.
+- `docs/agents/orthography.md` — 1962 book spelling at display time (`gabc_ortho`), setting and measured corpus impact. Read before touching lyric text conversion.

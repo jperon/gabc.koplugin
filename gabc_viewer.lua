@@ -85,9 +85,11 @@ do
     self.text_scale = Settings.get(Settings.TEXT_KEY)
     self.nabc_scale = Settings.get(Settings.NABC_KEY)
     self.staff_line_color = Settings.staff_line_color()
+    self.orthography_1962 = Settings.get_orthography_1962()
     self.footer_visible = Settings.get_footer_visible()
     Gabc_engine.set_sizes(self.note_scale / 100, self.text_scale / 100, self.nabc_scale / 100)
     Gabc_engine.set_staff_line_color(self.staff_line_color)
+    Gabc_engine.set_orthography_1962(self.orthography_1962)
     local pages, err = Gabc_engine.open(self.path, self.w, self.h, self:footer_height(), self.margin_x, self.margin_y)
     if pages then
       self.pages = pages
@@ -172,8 +174,10 @@ do
   end
   _with_0.reopen = function(self)
     self.staff_line_color = Settings.staff_line_color()
+    self.orthography_1962 = Settings.get_orthography_1962()
     Gabc_engine.set_sizes(self.note_scale / 100, self.text_scale / 100, self.nabc_scale / 100)
     Gabc_engine.set_staff_line_color(self.staff_line_color)
+    Gabc_engine.set_orthography_1962(self.orthography_1962)
     local pages, err = Gabc_engine.open(self.path, self.open_w, self.open_h, self:footer_height(), self.margin_x, self.margin_y)
     if not (pages) then
       self.error = err or _("Cannot open this GABC file")
@@ -206,6 +210,7 @@ do
     self.text_scale = Settings.get(Settings.TEXT_KEY)
     self.nabc_scale = Settings.get(Settings.NABC_KEY)
     self.staff_line_color = Settings.staff_line_color()
+    self.orthography_1962 = Settings.get_orthography_1962()
     self.footer_visible = Settings.get_footer_visible()
     if reason == "visual" then
       UIManager:setDirty(self, "ui")

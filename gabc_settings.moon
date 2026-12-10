@@ -32,6 +32,7 @@ ROTATION_KEY = "gabc_rotation"
 FOOTER_KEY = "gabc_footer_visible"
 STAFF_RED_KEY = "gabc_staff_lines_red"
 STAFF_COLOR_KEY = "gabc_staff_line_color"
+ORTHO_KEY = "gabc_orthography_1962"
 -- Rouge des rubriques du bréviaire (CSS `red` de son office).
 DEFAULT_STAFF_COLOR = "#ff0000"
 MIN_NOTE = 10
@@ -92,6 +93,15 @@ get_footer_visible = ->
 save_footer_visible = (visible) ->
   value = visible ~= false
   G_reader_settings\saveSetting FOOTER_KEY, value
+  G_reader_settings\flush!
+  value
+
+-- Orthographe des livres de 1962 : activée par défaut, désactivable.
+get_orthography_1962 = -> G_reader_settings\readSetting(ORTHO_KEY) ~= false
+
+save_orthography_1962 = (enabled) ->
+  value = enabled ~= false
+  G_reader_settings\saveSetting ORTHO_KEY, value
   G_reader_settings\flush!
   value
 
@@ -321,7 +331,7 @@ SettingsDialog = with FocusManager\extend
 
 M = {
   :NOTE_KEY, :TEXT_KEY, :NABC_KEY, :ROTATION_KEY, :FOOTER_KEY, :STEP, :DEFAULT
-  :STAFF_RED_KEY, :STAFF_COLOR_KEY, :DEFAULT_STAFF_COLOR
+  :STAFF_RED_KEY, :STAFF_COLOR_KEY, :ORTHO_KEY, :DEFAULT_STAFF_COLOR
   :MIN_NOTE, :MAX_NOTE, :MIN_TEXT, :MAX_TEXT
   :MIN_NABC, :MAX_NABC, :NABC_STEP
 
@@ -350,6 +360,8 @@ M = {
 
   get_staff_lines_red: get_staff_lines_red
   save_staff_lines_red: save_staff_lines_red
+  get_orthography_1962: get_orthography_1962
+  save_orthography_1962: save_orthography_1962
   get_staff_line_color: get_staff_line_color
   save_staff_line_color: save_staff_line_color
   staff_line_color: staff_line_color
@@ -463,6 +475,13 @@ M = {
         text: _("Reset sizes")
         callback: -> M.reset_sizes on_change
       }
+    }
+    table.insert items, {
+      text: _("1962 spelling")
+      checked_func: -> M.get_orthography_1962!
+      callback: ->
+        M.save_orthography_1962 not M.get_orthography_1962!
+        on_change "layout" if on_change
     }
     table.insert items, {
       text: _("Red staff lines")

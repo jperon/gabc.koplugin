@@ -9,6 +9,7 @@ TEXT_KEY = "gabc_text_scale"
 NABC_KEY = "gabc_nabc_scale"
 STAFF_RED_KEY = "gabc_staff_lines_red"
 STAFF_COLOR_KEY = "gabc_staff_line_color"
+ORTHO_KEY = "gabc_orthography_1962"
 -- Rouge des rubriques du bréviaire (CSS `red` de son office).
 DEFAULT_STAFF_COLOR = "#ff0000"
 
@@ -63,6 +64,12 @@ staff_line_color = (opts) ->
     normalize_color(setting_value(STAFF_COLOR_KEY))
   color or DEFAULT_STAFF_COLOR
 
+-- Orthographe de 1962 : option explicite, sinon le réglage, sinon activée.
+orthography_1962 = (opts) ->
+  value = opts and opts.orthography_1962
+  value = setting_value ORTHO_KEY if value == nil
+  value != false
+
 -- Une couleur autre que le noir demande une rastérisation RGB (le rouge doit
 -- survivre au PNG) ; le noir garde le gris 8 bpp, plus léger. Le format entre
 -- dans l'empreinte pour qu'un ancien PNG gris ne soit jamais servi.
@@ -96,7 +103,7 @@ font_identity = (text_font) ->
   table.sort parts
   table.concat parts, ";"
 
-cache_name = (gabc, width, note, text, nabc, mode, split, staff_color, text_font) ->
+cache_name = (gabc, width, note, text, nabc, mode, split, staff_color, text_font, ortho) ->
   digest = (env.get!).sha1 table.concat({
     gabc
     tostring width
@@ -107,6 +114,7 @@ cache_name = (gabc, width, note, text, nabc, mode, split, staff_color, text_font
     split and "split" or "whole"
     color_key(staff_color)
     font_identity(text_font)
+    (if ortho then "ortho1962" else "source")
     engine_version!
   }, "\0")
   digest .. ".png"
@@ -193,7 +201,8 @@ render_png = (gabc, opts) ->
   dir = opts.cache_dir or default_cache_dir!
   split = opts.split_lines == true
   color = staff_line_color opts
-  path = dir .. "/" .. cache_name gabc, width, note, text, nabc, opts.mode, split, color, opts.text_font
+  ortho = orthography_1962 opts
+  path = dir .. "/" .. cache_name gabc, width, note, text, nabc, opts.mode, split, color, opts.text_font, ortho
   if split
     cached = read_split_cache path, dir
     return cached if cached
@@ -212,6 +221,7 @@ render_png = (gabc, opts) ->
     mode: opts.mode
     staff_line_color: color
     text_font: opts.text_font
+    orthography_1962: ortho
   unless svg
     return nil, engine.readable_error engrave_error
   svg_w, svg_h = engine.parse_size svg
@@ -273,7 +283,7 @@ M = {
     dir = opts.cache_dir or default_cache_dir!
     note, text, nabc = sizes opts
     dir .. "/" .. cache_name(gabc, math.floor(width), note, text, nabc,
-      opts.mode, nil, staff_line_color(opts), opts.text_font)
+      opts.mode, nil, staff_line_color(opts), opts.text_font, orthography_1962(opts))
 }
 
 M

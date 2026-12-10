@@ -45,6 +45,9 @@ local path, err = api.render_png(gabc_source, { width_px = 600 })
 - `mode`;
 - `staff_line_red` (boolean, default true);
 - `staff_line_color` (hex, default `#ff0000`);
+- `orthography_1962` (boolean): display the lyrics in 1962 book spelling
+  (`gabc_ortho`); defaults to the `gabc_orthography_1962` setting, itself on
+  by default;
 - `text_font`: family name, or
   `{ family, faces = { Regular = { path, index }, … }, key }`. This is the
   lyric text font, outlined as paths since MuPDF ignores named fonts in an
@@ -54,8 +57,8 @@ Without `split_lines`, one image for the whole score; with
 `split_lines = true`, an ordered list of images, one per system. The PNG is
 grayscale on a white background when the lines are black, RGB(A) otherwise
 (the red of the lines must survive rasterisation); it is named after
-`sha1(gabc, width, scales, mode, split, line colour, text font, engine
-version)`: an identical second call engraves nothing again.
+`sha1(gabc, width, scales, mode, split, line colour, text font, orthography,
+engine version)`: an identical second call engraves nothing again.
 `path_for` computes this path without engraving; `available()` checks that
 the engine and rasterisation are available.
 

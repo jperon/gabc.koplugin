@@ -31,6 +31,9 @@ published `master`.
   fallback office font, without a synthetic bar.
 - Lyrics can be engraved with a chosen font (`text_font`) and scale
   (`text_size_px`).
+- Lyrics are displayed in the 1962 book spelling (`gabc_ortho`: `ejus` ->
+  `eius`, `cœna` -> `cena`…), on by default and switchable from the GABC
+  menu; the GABC source and the database keys are untouched.
 
 ### Line breaking
 
