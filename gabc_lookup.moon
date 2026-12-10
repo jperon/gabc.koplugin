@@ -274,35 +274,29 @@ M.open = (db_path) ->
     return nil, "base incomplète : " .. tostring prepared
   by_genre, any_genre, versions_stmt = unpack prepared
   meta_stmt = db\prepare(META)
-  conditions_stmt = nil
-  ok, conditions_stmt = pcall -> db\prepare CONDITIONS
-  conditions_stmt = nil unless ok
-  -- Les tables de répons sont optionnelles : une base v1 garde le lookup
-  -- simple et lookup_responsory renvoie nil (repli à l'appelant).
-  parts_stmt = nil
-  segment_stmt = nil
-  ok, parts_stmt = pcall -> db\prepare(PARTS)
-  unless ok
-    parts_stmt = nil
-  else
-    ok, segment_stmt = pcall -> db\prepare(SEGMENT_CANDIDATES)
-    unless ok
-      parts_stmt\close!
-      parts_stmt = nil
-
-  -- Chaque table d'invitatoire est indépendante : une base v1, ou une base
-  -- partielle, garde les fonctions existantes et rend vide ici, sans erreur.
-  optional = (sql) ->
-    ok, stmt = pcall -> db\prepare sql
-    return nil unless ok
-    stmt
-  tones_stmt = optional TONES
-  tones_mode_stmt = optional TONES_BY_MODE
-  tone_stmt = optional TONE_BY_ID
-  tone_segments_stmt = optional TONE_SEGMENTS
-  reprise_stmt = optional REPRISE
-  indication_stmt = optional INDICATION
-  incipit_stmt = optional INCIPIT
+  -- Les tables optionnelles (répons, conditions, invitatoire, incipit) ne
+  -- sont préparées qu'au premier usage : ouvrir la base ne paie plus une
+  -- dizaine de requêtes que la plupart des appelants ne liront jamais. Un
+  -- échec est mémorisé (false) et vaut nil, comme avant.
+  optional_sql = {
+    conditions: CONDITIONS
+    parts: PARTS
+    segment: SEGMENT_CANDIDATES
+    tones: TONES
+    tones_mode: TONES_BY_MODE
+    tone: TONE_BY_ID
+    tone_segments: TONE_SEGMENTS
+    reprise: REPRISE
+    indication: INDICATION
+    incipit: INCIPIT
+  }
+  optional_cache = {}
+  optional = (name) ->
+    cached = optional_cache[name]
+    return cached or nil if cached ~= nil
+    ok, stmt = pcall -> db\prepare optional_sql[name]
+    optional_cache[name] = ok and stmt or false
+    optional_cache[name] or nil
 
   handle = {
     lookup: (text, genre, prefs, context) =>
@@ -320,7 +314,7 @@ M.open = (db_path) ->
           gabc: row[4]
           proofread: row[5]
         }
-        condition = condition_rank conditions_stmt, {key}, candidate.id, context
+        condition = condition_rank optional("conditions"), {key}, candidate.id, context
         candidate_rank = rank_of candidate, prefs
         table.insert candidate_rank, 1, condition
         if not best_rank or better candidate_rank, best_rank
@@ -334,7 +328,9 @@ M.open = (db_path) ->
       }
 
     lookup_responsory: (text, prefs, context) =>
-      return nil unless parts_stmt
+      parts_stmt = optional "parts"
+      segment_stmt = parts_stmt and optional "segment"
+      return nil unless parts_stmt and segment_stmt
       key = text_key normalize_text text
       plan = rows_of parts_stmt, {key}
       parts = {}
@@ -376,7 +372,7 @@ M.open = (db_path) ->
       best_rank = nil
       for _, candidate in pairs candidates
         rank = segment_rank candidate, prefs,
-          condition_rank(conditions_stmt, keys, candidate.id, context)
+          condition_rank(optional("conditions"), keys, candidate.id, context)
         if not best_rank or better rank, best_rank
           best = candidate
           best_rank = rank
@@ -398,6 +394,8 @@ M.open = (db_path) ->
       if type(mode) == "table"
         opts = mode
         mode = opts.mode
+      tones_stmt = optional "tones"
+      tones_mode_stmt = optional "tones_mode"
       stmt = mode != nil and tones_mode_stmt or tones_stmt
       stmt = tones_stmt unless stmt
       return nil unless stmt
@@ -429,6 +427,7 @@ M.open = (db_path) ->
     -- ses segments ordonnés (idx 0–4 strophes, 5 Gloria, 6 Sicut) et, en
     -- plus, ses métadonnées dans `tone`. nil si le chant n'est pas un ton.
     lookup_invitatorium: (criteria) =>
+      tone_segments_stmt = optional "tone_segments"
       return nil unless tone_segments_stmt
       chant_id = criteria
       if type(criteria) == "table"
@@ -447,6 +446,7 @@ M.open = (db_path) ->
           text: row[4]
           gabc: row[5]
         }
+      tone_stmt = optional "tone"
       if tone_stmt
         tone_rows = rows_of tone_stmt, {tonumber chant_id}
         out.tone = tone_of tone_rows[1]
@@ -456,6 +456,7 @@ M.open = (db_path) ->
     -- même normalisation que gabc_norm. Un chant_id peut départager les
     -- antiennes qui chantent la même reprise.
     lookup_invitatorium_reprise: (text, opts) =>
+      reprise_stmt = optional "reprise"
       return nil unless reprise_stmt
       key = text_key normalize_text text
       rows = rows_of reprise_stmt, {key}
@@ -473,6 +474,7 @@ M.open = (db_path) ->
     -- Indication H###/W### résolue vers un ton complet. Sans table, base v1
     -- ou code non résolu : nil, sans erreur (repli vers le choix par mode).
     lookup_invitatorium_indication: (code) =>
+      indication_stmt = optional "indication"
       return nil unless indication_stmt and code
       rows = rows_of indication_stmt, {tostring code}
       row = rows[1]
@@ -493,6 +495,7 @@ M.open = (db_path) ->
     -- nil sur une base sans ces segments : l'appelant garde alors sa formule
     -- fixe, découpée localement par gabc_tones.incipit_variant.
     lookup_incipit: (chant_id, kind) =>
+      incipit_stmt = optional "incipit"
       return nil unless incipit_stmt and chant_id and kind
       name = tostring kind
       name = "incipit_" .. name unless name\match "^incipit_"
@@ -524,17 +527,8 @@ M.open = (db_path) ->
       any_genre\close!
       versions_stmt\close!
       meta_stmt\close!
-      conditions_stmt\close! if conditions_stmt
-      if parts_stmt
-        parts_stmt\close!
-        segment_stmt\close!
-      tones_stmt\close! if tones_stmt
-      tones_mode_stmt\close! if tones_mode_stmt
-      tone_stmt\close! if tone_stmt
-      tone_segments_stmt\close! if tone_segments_stmt
-      reprise_stmt\close! if reprise_stmt
-      indication_stmt\close! if indication_stmt
-      incipit_stmt\close! if incipit_stmt
+      for _, stmt in pairs optional_cache
+        stmt\close! if stmt
       db\close!
       true
   }

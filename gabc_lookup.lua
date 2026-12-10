@@ -345,47 +345,32 @@ M.open = function(db_path)
   end
   local by_genre, any_genre, versions_stmt = unpack(prepared)
   local meta_stmt = db:prepare(META)
-  local conditions_stmt = nil
-  ok, conditions_stmt = pcall(function()
-    return db:prepare(CONDITIONS)
-  end)
-  if not (ok) then
-    conditions_stmt = nil
-  end
-  local parts_stmt = nil
-  local segment_stmt = nil
-  ok, parts_stmt = pcall(function()
-    return db:prepare(PARTS)
-  end)
-  if not (ok) then
-    parts_stmt = nil
-  else
-    ok, segment_stmt = pcall(function()
-      return db:prepare(SEGMENT_CANDIDATES)
-    end)
-    if not (ok) then
-      parts_stmt:close()
-      parts_stmt = nil
-    end
-  end
+  local optional_sql = {
+    conditions = CONDITIONS,
+    parts = PARTS,
+    segment = SEGMENT_CANDIDATES,
+    tones = TONES,
+    tones_mode = TONES_BY_MODE,
+    tone = TONE_BY_ID,
+    tone_segments = TONE_SEGMENTS,
+    reprise = REPRISE,
+    indication = INDICATION,
+    incipit = INCIPIT
+  }
+  local optional_cache = { }
   local optional
-  optional = function(sql)
+  optional = function(name)
+    local cached = optional_cache[name]
+    if cached ~= nil then
+      return cached or nil
+    end
     local stmt
     ok, stmt = pcall(function()
-      return db:prepare(sql)
+      return db:prepare(optional_sql[name])
     end)
-    if not (ok) then
-      return nil
-    end
-    return stmt
+    optional_cache[name] = ok and stmt or false
+    return optional_cache[name] or nil
   end
-  local tones_stmt = optional(TONES)
-  local tones_mode_stmt = optional(TONES_BY_MODE)
-  local tone_stmt = optional(TONE_BY_ID)
-  local tone_segments_stmt = optional(TONE_SEGMENTS)
-  local reprise_stmt = optional(REPRISE)
-  local indication_stmt = optional(INDICATION)
-  local incipit_stmt = optional(INCIPIT)
   local handle = {
     lookup = function(self, text, genre, prefs, context)
       local key = text_key(normalize_text(text))
@@ -410,7 +395,7 @@ M.open = function(db_path)
           gabc = row[4],
           proofread = row[5]
         }
-        local condition = condition_rank(conditions_stmt, {
+        local condition = condition_rank(optional("conditions"), {
           key
         }, candidate.id, context)
         local candidate_rank = rank_of(candidate, prefs)
@@ -428,7 +413,9 @@ M.open = function(db_path)
       }
     end,
     lookup_responsory = function(self, text, prefs, context)
-      if not (parts_stmt) then
+      local parts_stmt = optional("parts")
+      local segment_stmt = parts_stmt and optional("segment")
+      if not (parts_stmt and segment_stmt) then
         return nil
       end
       local key = text_key(normalize_text(text))
@@ -490,7 +477,7 @@ M.open = function(db_path)
       local best = nil
       local best_rank = nil
       for _, candidate in pairs(candidates) do
-        local rank = segment_rank(candidate, prefs, condition_rank(conditions_stmt, keys, candidate.id, context))
+        local rank = segment_rank(candidate, prefs, condition_rank(optional("conditions"), keys, candidate.id, context))
         if not best_rank or better(rank, best_rank) then
           best = candidate
           best_rank = rank
@@ -518,6 +505,8 @@ M.open = function(db_path)
         opts = mode
         mode = opts.mode
       end
+      local tones_stmt = optional("tones")
+      local tones_mode_stmt = optional("tones_mode")
       local stmt = mode ~= nil and tones_mode_stmt or tones_stmt
       if not (stmt) then
         stmt = tones_stmt
@@ -578,6 +567,7 @@ M.open = function(db_path)
       return tones
     end,
     lookup_invitatorium = function(self, criteria)
+      local tone_segments_stmt = optional("tone_segments")
       if not (tone_segments_stmt) then
         return nil
       end
@@ -609,6 +599,7 @@ M.open = function(db_path)
           gabc = row[5]
         }
       end
+      local tone_stmt = optional("tone")
       if tone_stmt then
         local tone_rows = rows_of(tone_stmt, {
           tonumber(chant_id)
@@ -618,6 +609,7 @@ M.open = function(db_path)
       return out
     end,
     lookup_invitatorium_reprise = function(self, text, opts)
+      local reprise_stmt = optional("reprise")
       if not (reprise_stmt) then
         return nil
       end
@@ -651,6 +643,7 @@ M.open = function(db_path)
       return nil
     end,
     lookup_invitatorium_indication = function(self, code)
+      local indication_stmt = optional("indication")
       if not (indication_stmt and code) then
         return nil
       end
@@ -672,6 +665,7 @@ M.open = function(db_path)
       return self:lookup_invitatorium_indication(code)
     end,
     lookup_incipit = function(self, chant_id, kind)
+      local incipit_stmt = optional("incipit")
       if not (incipit_stmt and chant_id and kind) then
         return nil
       end
@@ -721,33 +715,10 @@ M.open = function(db_path)
       any_genre:close()
       versions_stmt:close()
       meta_stmt:close()
-      if conditions_stmt then
-        conditions_stmt:close()
-      end
-      if parts_stmt then
-        parts_stmt:close()
-        segment_stmt:close()
-      end
-      if tones_stmt then
-        tones_stmt:close()
-      end
-      if tones_mode_stmt then
-        tones_mode_stmt:close()
-      end
-      if tone_stmt then
-        tone_stmt:close()
-      end
-      if tone_segments_stmt then
-        tone_segments_stmt:close()
-      end
-      if reprise_stmt then
-        reprise_stmt:close()
-      end
-      if indication_stmt then
-        indication_stmt:close()
-      end
-      if incipit_stmt then
-        incipit_stmt:close()
+      for _, stmt in pairs(optional_cache) do
+        if stmt then
+          stmt:close()
+        end
       end
       db:close()
       return true
