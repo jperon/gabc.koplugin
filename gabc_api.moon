@@ -13,8 +13,12 @@ STAFF_COLOR_KEY = "gabc_staff_line_color"
 DEFAULT_STAFF_COLOR = "#ff0000"
 
 -- L'empreinte du moteur change avec son code source ; le sidecar est la même clé
--- que celle utilisée par le chargeur à empreintes du plugin.
+-- que celle utilisée par le chargeur à empreintes du plugin. Le résultat est
+-- mémorisé : le sidecar ne change pas pendant la vie du processus, et chaque
+-- render_png le relisait sinon.
+engine_version_cache = nil
 engine_version = ->
+  return engine_version_cache if engine_version_cache
   ok, engine = pcall require, "gabc_engine"
   version = ok and engine.version! or "moteur absent"
   found = nil
@@ -25,6 +29,7 @@ engine_version = ->
       hash = f\read "*l"
       f\close!
       version ..= "/" .. hash if hash
+  engine_version_cache = version
   version
 
 setting_factor = (key, lo, hi) ->
@@ -222,15 +227,27 @@ render_png = (gabc, opts) ->
 
   stem = path\match "^(.*)%.png$" or path
   names = {}
+  bands = {}
   bounds_list = engine.system_bounds lines, svg_h
   for i, bounds in ipairs bounds_list
     y0, y1 = bounds[1], bounds[2]
     height = math.max 1, math.ceil (y1 - y0) * zoom
-    piece = engine.svg_for_page svg, y0, y1
     slice_path = string.format "%s-%02d.png", stem, i
-    drawn, err = draw_png piece, width, height, zoom, slice_path, colored
-    return nil, err unless drawn
+    bands[#bands + 1] = {y0: y0, y1: y1, height: height, path: slice_path}
     names[#names + 1] = slice_path\match "([^/]+)$"
+  -- Une seule ouverture du SVG par pièce quand l'adaptateur sait dessiner
+  -- plusieurs bandes ; sinon un document par système, comme avant (un
+  -- adaptateur externe peut ne fournir que `rasterize`).
+  batch = (env.get!).rasterize_many
+  if batch
+    ok, drawn, err = pcall batch, svg, width, zoom, bands, colored
+    return nil, tostring drawn unless ok
+    batch = nil unless drawn
+  unless batch
+    for band in *bands
+      piece = engine.svg_for_page svg, band.y0, band.y1
+      drawn, err = draw_png piece, width, band.height, zoom, band.path, colored
+      return nil, err unless drawn
   written, err = write_split_manifest path, names
   return nil, err unless written
   paths = [dir .. "/" .. name for name in *names]

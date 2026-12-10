@@ -5,8 +5,12 @@ local NABC_KEY = "gabc_nabc_scale"
 local STAFF_RED_KEY = "gabc_staff_lines_red"
 local STAFF_COLOR_KEY = "gabc_staff_line_color"
 local DEFAULT_STAFF_COLOR = "#ff0000"
+local engine_version_cache = nil
 local engine_version
 engine_version = function()
+  if engine_version_cache then
+    return engine_version_cache
+  end
   local ok, engine = pcall(require, "gabc_engine")
   local version = ok and engine.version() or "moteur absent"
   local found = nil
@@ -22,6 +26,7 @@ engine_version = function()
       end
     end
   end
+  engine_version_cache = version
   return version
 end
 local setting_factor
@@ -278,17 +283,40 @@ render_png = function(gabc, opts)
   end
   local stem = path:match("^(.*)%.png$" or path)
   local names = { }
+  local bands = { }
   local bounds_list = engine.system_bounds(lines, svg_h)
   for i, bounds in ipairs(bounds_list) do
     local y0, y1 = bounds[1], bounds[2]
     local height = math.max(1, math.ceil((y1 - y0) * zoom))
-    local piece = engine.svg_for_page(svg, y0, y1)
     local slice_path = string.format("%s-%02d.png", stem, i)
-    local drawn, err = draw_png(piece, width, height, zoom, slice_path, colored)
-    if not (drawn) then
-      return nil, err
-    end
+    bands[#bands + 1] = {
+      y0 = y0,
+      y1 = y1,
+      height = height,
+      path = slice_path
+    }
     names[#names + 1] = slice_path:match("([^/]+)$")
+  end
+  local batch = (env.get()).rasterize_many
+  if batch then
+    local drawn, err
+    ok, drawn, err = pcall(batch, svg, width, zoom, bands, colored)
+    if not (ok) then
+      return nil, tostring(drawn)
+    end
+    if not (drawn) then
+      batch = nil
+    end
+  end
+  if not (batch) then
+    for _index_0 = 1, #bands do
+      local band = bands[_index_0]
+      local piece = engine.svg_for_page(svg, band.y0, band.y1)
+      local drawn, err = draw_png(piece, width, band.height, zoom, band.path, colored)
+      if not (drawn) then
+        return nil, err
+      end
+    end
   end
   local written, err = write_split_manifest(path, names)
   if not (written) then

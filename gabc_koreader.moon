@@ -4,6 +4,35 @@
 
 fs = -> require "libs/libkoreader-lfs"
 
+-- Dessine une bande [y0, y1) du document déjà ouvert dans un tampon de sa
+-- hauteur. Reproduit page:draw_new de ffi/mupdf.lua, mais avec une matrice
+-- fournie par l'appelant : c'est elle qui place y0 en haut du tampon sans
+-- réécrire le SVG ni le ré-analyser.
+draw_band = (W, ffi, BlitBuffer, page, width, height, ctm, color) ->
+  bbox = ffi.new "fz_irect", 0, 0, width, height
+  bb = BlitBuffer.new width, height,
+    color and BlitBuffer.TYPE_BBRGB32 or BlitBuffer.TYPE_BB8
+  colorspace = color and W.fz_device_rgb(page.ctx) or W.fz_device_gray(page.ctx)
+  pix = W.mupdf_new_pixmap_with_bbox_and_data page.ctx, colorspace, bbox,
+    nil, color and 1 or 0, ffi.cast "unsigned char*", bb.data
+  unless pix
+    bb\free!
+    error "cannot allocate pixmap"
+  W.fz_clear_pixmap_with_value page.ctx, pix, 0xff
+  dev = W.mupdf_new_draw_device page.ctx, nil, pix
+  unless dev
+    W.fz_drop_pixmap page.ctx, pix
+    bb\free!
+    error "cannot create draw device"
+  ok = W.mupdf_run_page(page.ctx, page.page, dev, ctm, nil) and
+    W.mupdf_close_device page.ctx, dev
+  W.fz_drop_device page.ctx, dev
+  W.fz_drop_pixmap page.ctx, pix
+  unless ok
+    bb\free!
+    error "could not run page"
+  bb
+
 M = {
   sha1: (text) -> (require "ffi/sha2").sha1 text
 
@@ -90,6 +119,68 @@ M = {
     page\close!
     doc\close!
     bb\free!
+    true
+
+  -- Rastérisation de plusieurs tranches d'un même SVG : le document n'est
+  -- ouvert qu'une fois par pièce. Chaque bande {y0, y1, height, path} est
+  -- dessinée avec la matrice zoom puis translation -y0*zoom, exactement le
+  -- repère du SVG découpé (gabc_engine.svg_for_page) : mêmes pixels, sans
+  -- ré-analyser tout le SVG à chaque système. `nil` (sans erreur) si le
+  -- dessin par bandes n'est pas disponible : l'appelant garde l'ancien
+  -- chemin par système.
+  rasterize_many: (svg, width, zoom, bands, color) ->
+    ok, modules = pcall ->
+      require "ffi/loadlib"
+      {
+        ffi: require "ffi"
+        mupdf: require "ffi/mupdf"
+        drawcontext: require "ffi/drawcontext"
+        blitbuffer: require "ffi/blitbuffer"
+      }
+    return nil, "MuPDF indisponible : " .. tostring modules unless ok
+    ffi = modules.ffi
+    ok, W = pcall ffi.loadlib, "wrap-mupdf"
+    return nil, "MuPDF indisponible : " .. tostring W unless ok and W
+    -- Le module ffi/mupdf n'expose pas la bibliothèque C : les fonctions de
+    -- matrice et de dessin sont relues ici. Un KOReader qui ne les exporterait
+    -- plus fait simplement garder l'ancien chemin.
+    supported = pcall ->
+      W.mupdf_fz_scale
+      W.mupdf_fz_pre_translate
+      W.mupdf_new_pixmap_with_bbox_and_data
+      W.mupdf_new_draw_device
+      W.mupdf_run_page
+      W.mupdf_close_device
+      W.fz_clear_pixmap_with_value
+      W.fz_drop_device
+      W.fz_drop_pixmap
+      W.fz_device_gray
+      true
+    return nil, "dessin par bandes indisponible" unless supported
+    ok, doc = pcall modules.mupdf.openDocumentFromText, svg, "svg"
+    return nil, "SVG illisible : " .. tostring doc unless ok
+    page = nil
+    bb = nil
+    ok, err = pcall ->
+      doc\setColorRendering color == true
+      page = doc\openPage 1
+      dc = modules.drawcontext.new!
+      dc\setZoom zoom
+      for band in *bands
+        ctm = ffi.new "fz_matrix"
+        W.mupdf_fz_scale ctm, zoom, zoom
+        W.mupdf_fz_pre_translate ctm, 0, -band.y0 * zoom
+        bb = draw_band W, ffi, modules.blitbuffer, page, width, band.height, ctm, color
+        bb\writePNG band.path
+        bb\free!
+        bb = nil
+    unless ok
+      bb\free! if bb
+      page\close! if page
+      doc\close!
+      return nil, "rendu PNG impossible : " .. tostring err
+    page\close!
+    doc\close!
     true
 
   tr: (text) -> (require "gettext") text
