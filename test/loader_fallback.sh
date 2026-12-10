@@ -15,12 +15,12 @@ D=$(mktemp -d /tmp/gabc-loader-fallback-XXXXXX)
 trap 'rm -rf "$D"' EXIT INT TERM
 
 [ -x "$EMU/luajit" ] || { echo "ÉCHEC : luajit de l'émulateur introuvable" >&2; exit 2; }
-# Copie de l'arbre d'exécution : racine et sous-dossiers (exsurge/), sans
-# test/, tools/ ni tmp/.
+# Copie de l'arbre d'exécution : racine et sous-module engine/ (exsurge/),
+# sans test/, tools/ ni tmp/.
 (cd "$HERE" && find . -type f \
   \( -name '*.lua' -o -name '*.moon' -o -name '*.lua.sha256' \) \
   ! -path './test/*' ! -path './tools/*' ! -path './moonscript/*' \
-  ! -path './tmp/*' -exec cp --parents {} "$D/" \;)
+  ! -path './tmp/*' ! -path './engine/test/*' -exec cp --parents {} "$D/" \;)
 cp "$HERE"/moonscript.lua "$D/"
 (cd "$HERE" && find moonscript -type f -name '*.lua' \
   -exec cp --parents {} "$D/" \;)
@@ -35,13 +35,14 @@ fi
 # Un module racine et un module en sous-dossier sont privés de .lua ET de
 # sidecar : le chargement doit encore réussir en compilant depuis le .moon.
 rm "$D/gabc_viewer.lua" "$D/gabc_viewer.lua.sha256" \
-   "$D/exsurge/oop.lua" "$D/exsurge/oop.lua.sha256"
+   "$D/engine/exsurge/oop.lua" "$D/engine/exsurge/oop.lua.sha256"
 
 cat > "$D/run.lua" <<'LUA'
 local EMU = assert(os.getenv("EMU"))
 local D = assert(os.getenv("D"))
 local MARK = assert(os.getenv("MARK"))
 package.path = D .. "/?.lua;" .. D .. "/?/init.lua;"
+  .. D .. "/engine/?.lua;" .. D .. "/engine/?/init.lua;"
   .. EMU .. "/frontend/?.lua;" .. EMU .. "/base/?.lua;" .. EMU .. "/?.lua"
 package.cpath = EMU .. "/libs/?.so;" .. EMU .. "/common/?.so;" .. EMU .. "/?.so"
 
@@ -99,7 +100,7 @@ NEW_HASH=$(sha256sum "$D/gabc_settings.moon" | cut -d ' ' -f 1)
 moonc -p "$D/gabc_settings.moon" | diff -q - "$D/gabc_settings.lua" >/dev/null || {
   echo "ÉCHEC : le .lua réécrit diffère de moonc -p" >&2; exit 1; }
 echo "OK : sidecar réécrit ($OLD_HASH -> $NEW_HASH), .lua identique à moonc -p"
-for mod in gabc_viewer exsurge/oop; do
+for mod in gabc_viewer engine/exsurge/oop; do
   HASH=$(sha256sum "$D/$mod.moon" | cut -d ' ' -f 1)
   [ "$(cat "$D/$mod.lua.sha256")" = "$HASH" ] || {
     echo "ÉCHEC : $mod sans .lua : sidecar non recréé" >&2; exit 1; }

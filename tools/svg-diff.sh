@@ -10,7 +10,7 @@ EMU=${EMU:-${KOROOT:+$KOROOT/koreader-emulator-x86_64-unknown-linux-gnu-debug/ko
 tmp="$ROOT/tmp/svg-diff-$$"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp"
-"$EMU/luajit" -e "package.path='$ROOT/?.lua;$ROOT/?/init.lua;'..package.path
+"$EMU/luajit" -e "package.path='$ROOT/?.lua;$ROOT/?/init.lua;$ROOT/engine/?.lua;$ROOT/engine/?/init.lua;'..package.path
 local g=require('exsurge')
 local f=io.open('$ROOT/test/corpus/$case.gabc','rb'); local s=f:read('*a'); f:close()
 io.open('$tmp/actual.svg','w'):write(g.render_svg(s,400))"

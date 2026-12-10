@@ -10,9 +10,14 @@ reintroduce a KOReader `require` into the core (`gabc_norm`, `gabc_lookup`,
 `gabc_engine`, `gabc_api`, `gabc_tones`, `gabc_latin`, `exsurge/`) or into a
 pure adapter (`gabc_pure`, `gabc_sha1`, `gabc_sqlite_cli`, `gabc_fake`).
 
+The core and `exsurge/` live in the `engine/` submodule
+(https://github.com/jperon/gabc-engine) and are maintained there; this
+repository only carries the KOReader layer.
+
 ## Commands
 
 ```
+git submodule update --init               # engine/ : cœur GABC (dépôt séparé)
 tools/refresh-lua.sh                      # recompile .moon -> .lua + .lua.sha256
 KOREADER_DIR=<checkout> GABC_LUA=<luajit> sh test/run.sh [spec…]
                                           # targeted specs (never the full suite in a loop)

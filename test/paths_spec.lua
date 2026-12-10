@@ -21,9 +21,13 @@ for _, name in ipairs(files) do
     if file then
         local content = file:read("*a")
         file:close()
-        for _, pattern in ipairs(patterns) do
-            if content:find(pattern, 1, true) then
-                bad[#bad + 1] = name .. " : " .. pattern
+        -- Un sous-module est un gitlink : io.open ouvre le répertoire mais
+        -- la lecture ne rend rien, et son contenu a son propre dépôt.
+        if content then
+            for _, pattern in ipairs(patterns) do
+                if content:find(pattern, 1, true) then
+                    bad[#bad + 1] = name .. " : " .. pattern
+                end
             end
         end
     end

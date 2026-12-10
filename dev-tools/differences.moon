@@ -15,7 +15,7 @@
 -- mention « Ant », etc.) sont comptées à part et affichées en fin de sortie.
 
 root = (debug.getinfo(1, "S").source\match "^@(.*)/dev%-tools/") or "./"
-package.path = root .. "/?.lua;" .. root .. "/?/init.lua;" .. package.path
+package.path = root .. "/?.lua;" .. root .. "/?/init.lua;" .. root .. "/engine/?.lua;" .. root .. "/engine/?/init.lua;" .. package.path
 
 sqlite = require "gabc_sqlite_cli"
 tones = require "gabc_tones"

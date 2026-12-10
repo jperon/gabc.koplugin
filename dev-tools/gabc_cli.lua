@@ -1,5 +1,5 @@
 local root = (debug.getinfo(1, "S").source:match("^@(.*)/dev%-tools/")) or "./"
-package.path = root .. "/?.lua;" .. root .. "/?/init.lua;" .. package.path
+package.path = root .. "/?.lua;" .. root .. "/?/init.lua;" .. root .. "/engine/?.lua;" .. root .. "/engine/?/init.lua;" .. package.path
 local env = require("gabc_env")
 env.set(require("gabc_pure"))
 local lookup = require("gabc_lookup")

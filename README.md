@@ -20,10 +20,11 @@ chant renderer, pinned to exsurge commit `40a2f01` (v2.8.7).
    `koreader/plugins/gabc.koplugin/`. On a desktop installation, the usual
    place is `~/.config/koreader/plugins/`.
 3. Keep every file in the folder: the `.lua` files, the `.moon` sources, the
-   `.lua.sha256` files, `exsurge/` (including `exsurge/nabc/`), `moonscript/`,
-   `moonscript.lua` and `main.lua`. If you leave out the sources, the sidecars
-   or the compiler, KOReader can no longer rebuild a module when a compiled
-   file is out of date.
+   `.lua.sha256` files, `engine/` (the GABC engine submodule, including
+   `engine/exsurge/nabc/`), `moonscript/`, `moonscript.lua` and `main.lua`. If
+   you leave out the sources, the sidecars or the compiler, KOReader can no
+   longer rebuild a module when a compiled file is out of date. After cloning
+   the repository, run `git submodule update --init` to populate `engine/`.
 4. Eject the device safely and restart KOReader.
 
 ## Opening a score

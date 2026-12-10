@@ -7,8 +7,11 @@
 local script_path = debug.getinfo(1, "S").source:match("@(.*/)") or "./"
 
 -- Both the plugin modules and the embedded compiler must be reachable without
--- relying on a system-wide MoonScript install. lpeg comes from KOReader.
-package.path = script_path .. "?.lua;" .. script_path .. "?/init.lua;" .. package.path
+-- relying on a system-wide MoonScript install. lpeg comes from KOReader. The
+-- GABC engine itself lives in the engine/ submodule.
+package.path = script_path .. "?.lua;" .. script_path .. "?/init.lua;"
+    .. script_path .. "engine/?.lua;" .. script_path .. "engine/?/init.lua;"
+    .. package.path
 
 local sha256 = require("ffi/sha2").sha256
 
@@ -69,24 +72,33 @@ local function loadModule(name, moon_path, lua_path, hash_path)
     return chunk
 end
 
+-- Plugin modules first, then the engine submodule. The .lua/.sha256 pair is
+-- always refreshed next to the .moon that was found.
+local search_roots = { script_path, script_path .. "engine/" }
+
 local function searcher(name)
     -- The embedded compiler ships .lua files only; never try to treat it as
     -- a plugin module. The ordinary path searcher will find it.
     if name == "moonscript" or name:match("^moonscript%.") then return nil end
 
     local rel = name:gsub("%.", "/")
-    local moon_path = script_path .. rel .. ".moon"
-    if not readFile(moon_path) then
-        moon_path = script_path .. rel .. "/init.moon"
-        if not readFile(moon_path) then return nil end
-    end
-    local lua_path = moon_path:gsub("%.moon$", ".lua")
-    local hash_path = lua_path .. ".sha256"
+    for _, root in ipairs(search_roots) do
+        local moon_path = root .. rel .. ".moon"
+        if not readFile(moon_path) then
+            moon_path = root .. rel .. "/init.moon"
+            if not readFile(moon_path) then moon_path = nil end
+        end
+        if moon_path then
+            local lua_path = moon_path:gsub("%.moon$", ".lua")
+            local hash_path = lua_path .. ".sha256"
 
-    return function(...)
-        local chunk = loadModule(name, moon_path, lua_path, hash_path)
-        return chunk(...)
+            return function(...)
+                local chunk = loadModule(name, moon_path, lua_path, hash_path)
+                return chunk(...)
+            end
+        end
     end
+    return nil
 end
 
 table.insert(package.loaders, 2, searcher)

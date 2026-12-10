@@ -1,8 +1,8 @@
 -- Vérifie le cache compilé des modules d'exécution : chaque `.moon` sous la
--- racine du plugin (y compris exsurge/) doit avoir un `.lua` identique à
--- `moonc -p` et un sidecar `.lua.sha256` contenant exactement le sha256 du
--- `.moon` (64 hex, pas de saut de ligne). test/, tools/, moonscript/ et tmp/
--- ne sont pas concernés.
+-- racine du plugin doit avoir un `.lua` identique à `moonc -p` et un sidecar
+-- `.lua.sha256` contenant exactement le sha256 du `.moon` (64 hex, pas de
+-- saut de ligne). test/, tools/, moonscript/, tmp/ et le sous-module engine/
+-- (qui a son propre outillage) ne sont pas concernés.
 local KOROOT = os.getenv("KOROOT") or os.getenv("KOREADER_DIR")
 assert(KOROOT, "KOROOT ou KOREADER_DIR requis : racine de l'arbre KOReader")
 package.path = (KOROOT .. "/base/?.lua;" .. KOROOT .. "/frontend/?.lua;"
@@ -43,6 +43,7 @@ local cmd = "find " .. shell_quote(ROOT) .. " -type f -name '*.moon' "
     .. " ! -path " .. shell_quote(ROOT .. "tools/*")
     .. " ! -path " .. shell_quote(ROOT .. "moonscript/*")
     .. " ! -path " .. shell_quote(ROOT .. "tmp/*")
+    .. " ! -path " .. shell_quote(ROOT .. "engine/*")
     .. " | LC_ALL=C sort"
 local list = assert(io.popen(cmd, "r"))
 for path in list:lines() do

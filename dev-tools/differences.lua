@@ -1,5 +1,5 @@
 local root = (debug.getinfo(1, "S").source:match("^@(.*)/dev%-tools/")) or "./"
-package.path = root .. "/?.lua;" .. root .. "/?/init.lua;" .. package.path
+package.path = root .. "/?.lua;" .. root .. "/?/init.lua;" .. root .. "/engine/?.lua;" .. root .. "/engine/?/init.lua;" .. package.path
 local sqlite = require("gabc_sqlite_cli")
 local tones = require("gabc_tones")
 local db_path = arg[1] or os.getenv("GABC_DB")
