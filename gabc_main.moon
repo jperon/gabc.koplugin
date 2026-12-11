@@ -19,6 +19,16 @@ EXTENSIONS = {
   gabc: true
 }
 
+-- KOReader's PluginLoader restaure package.path après avoir chargé chaque
+-- main.lua : les chemins du sous-module engine/ posés par main.lua disparaissent
+-- avant les require différés du moteur (exsurge n'est chargé qu'au premier
+-- rendu). On les rétablit à l'initialisation, une seule fois par chemin.
+ensure_engine_path = (root) ->
+  return unless root
+  marker = root .. "/engine/?.lua"
+  unless package.path\find marker, 1, true
+    package.path = marker .. ";" .. root .. "/engine/?/init.lua;" .. package.path
+
 -- The open viewer is the target of the menu's "Rotate 90°" entry and is
 -- cleared when it closes, so a stale widget is never reused after the engine
 -- has stopped.
@@ -35,6 +45,7 @@ Gabc = with WidgetContainer\extend
   fullname: _("GABC viewer")
 
   .init = =>
+    ensure_engine_path @path
     @ui.menu\registerToMainMenu @
     DocumentRegistry\addAuxProvider
       provider_name: @fullname

@@ -13,6 +13,16 @@ local Settings = require("gabc_settings")
 local EXTENSIONS = {
   gabc = true
 }
+local ensure_engine_path
+ensure_engine_path = function(root)
+  if not (root) then
+    return 
+  end
+  local marker = root .. "/engine/?.lua"
+  if not (package.path:find(marker, 1, true)) then
+    package.path = marker .. ";" .. root .. "/engine/?/init.lua;" .. package.path
+  end
+end
 local active_viewer = nil
 local is_supported
 is_supported = function(path)
@@ -30,6 +40,7 @@ do
     fullname = _("GABC viewer")
   })
   _with_0.init = function(self)
+    ensure_engine_path(self.path)
     self.ui.menu:registerToMainMenu(self)
     DocumentRegistry:addAuxProvider({
       provider_name = self.fullname,

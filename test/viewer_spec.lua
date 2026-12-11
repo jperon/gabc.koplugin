@@ -166,7 +166,7 @@ opts_for = function(source)
   }
 end
 local none = headed(0)
-assert((Engine.initial_style(plain) == 1 and Engine.initial_style(none) == 0 and Engine.initial_style(headed(1)) == 1 and Engine.initial_style(headed(2)) == 2 and Engine.initial_style(headed(9)) == 1), "initial_style: en-tête 0/1/2, absence et valeur inconnue")
+assert((Engine.initial_style(plain) == 1 and Engine.initial_style(none) == 0 and Engine.initial_style(headed(1)) == 1 and Engine.initial_style(headed(2)) == 2 and Engine.initial_style(headed(9)) == 9), "initial_style: en-tête 0/1/2/9 et absence")
 assert((Engine.initial_style("%%\ninitial-style: 0;\n" .. plain) == 1), "initial_style: le corps après %% ne doit pas être lu")
 local svg_default = Exsurge.render_svg(plain, 400, opts_for(plain))
 local svg_none = Exsurge.render_svg(none, 400, opts_for(none))
@@ -404,6 +404,15 @@ local settings_stub = {
   end,
   save_footer_visible = function(visible)
     values.gabc_footer_visible = visible
+  end,
+  get_orthography_1962 = function()
+    return false
+  end,
+  get_dropcap_lines = function()
+    return nil
+  end,
+  get_dropcap_image = function()
+    return nil
   end,
   staff_line_color = function()
     return "#ff0000"

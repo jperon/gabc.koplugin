@@ -164,7 +164,7 @@ assert (inlined\find('<text class="lyric" x="0" font-size="10">', 1, true)),
   "une taille explicite a été écrasée"
 
 -- (9) Lettrine selon initial-style de l'en-tête GABC : 0 = aucune, 1 =
---     défaut (en-tête absent ou valeur inconnue), 2 = deux lignes.
+--     défaut (en-tête absent), N = N lignes (extension du moteur au-delà de 2).
 --     Ce qui suit %% est le corps : un initial-style là-bas est ignoré.
 plain = read ROOT .. "/test/corpus/no-drop-cap.gabc"
 headed = (value) -> "initial-style: #{value};\n%%\n" .. plain
@@ -174,8 +174,8 @@ opts_for = (source) ->
 none = headed 0
 assert (Engine.initial_style(plain) == 1 and Engine.initial_style(none) == 0 and
   Engine.initial_style(headed 1) == 1 and Engine.initial_style(headed 2) == 2 and
-  Engine.initial_style(headed 9) == 1),
-  "initial_style: en-tête 0/1/2, absence et valeur inconnue"
+  Engine.initial_style(headed 9) == 9),
+  "initial_style: en-tête 0/1/2/9 et absence"
 assert (Engine.initial_style("%%\ninitial-style: 0;\n" .. plain) == 1),
   "initial_style: le corps après %% ne doit pas être lu"
 svg_default = Exsurge.render_svg plain, 400, opts_for plain
@@ -326,6 +326,9 @@ settings_stub = {
   get: (key) -> values[key]
   get_footer_visible: -> true
   save_footer_visible: (visible) -> values.gabc_footer_visible = visible
+  get_orthography_1962: -> false
+  get_dropcap_lines: -> nil
+  get_dropcap_image: -> nil
   staff_line_color: -> "#ff0000"
   -- Simule l'application du dialogue : 120/90/150 sont enregistrés puis
   -- notifiés au visualiseur, qui doit les recharger avant de rouvrir.
