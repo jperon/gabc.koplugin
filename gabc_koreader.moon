@@ -4,6 +4,52 @@
 
 fs = -> require "libs/libkoreader-lfs"
 
+is_file_path = (source) ->
+  return false if source\find "\0", 1, true
+  lfs = fs!
+  lfs.attributes(source, "mode") == "file"
+
+read_file = (path) ->
+  f = io.open path, "rb"
+  return nil unless f
+  data = f\read "*a"
+  f\close!
+  data
+
+-- Type MIME du fichier d'origine pour le data URI du SVG. MuPDF ne résout pas
+-- les chemins relatifs : l'image doit voyager dans le SVG elle-même.
+image_mime = (data) ->
+  if data\sub(1, 8) == "\137PNG\r\n\26\n"
+    "image/png"
+  elseif data\sub(1, 3) == "\255\216\255"
+    "image/jpeg"
+  elseif data\sub(1, 4) == "GIF8"
+    "image/gif"
+  elseif data\sub(1, 4) == "RIFF" and data\sub(9, 12) == "WEBP"
+    "image/webp"
+  else
+    "application/octet-stream"
+
+-- Couverture d'encre des pixels, lue une seule fois : alpha quand l'image a
+-- une réelle transparence, sinon 255 - luminance (le blanc est vide). Les deux
+-- couvertures sont gardées le temps du balayage pour trancher à la fin ; aucun
+-- objet par pixel n'est alloué au-delà des deux nombres rangés par ligne.
+coverage_rows = (bb, width, height) ->
+  alpha_rows, luminance_rows = {}, {}
+  has_alpha = false
+  for y = 1, height
+    alpha_row, luminance_row = {}, {}
+    for x = 1, width
+      color = bb\getPixel x - 1, y - 1
+      alpha = color\getAlpha!
+      has_alpha = true if alpha < 255
+      alpha_row[x] = alpha
+      luminance_row[x] = 255 -
+        ((color\getR! * 299 + color\getG! * 587 + color\getB! * 114) / 1000)
+    alpha_rows[y] = alpha_row
+    luminance_rows[y] = luminance_row
+  if has_alpha then alpha_rows else luminance_rows
+
 -- Dessine une bande [y0, y1) du document déjà ouvert dans un tampon de sa
 -- hauteur. Reproduit page:draw_new de ffi/mupdf.lua, mais avec une matrice
 -- fournie par l'appelant : c'est elle qui place y0 en haut du tampon sans
@@ -64,6 +110,31 @@ M = {
 
   load_font: (text_font) ->
     (require "gabc_font").load text_font
+
+  -- Lettrine image : chemin ou données brutes -> masque d'encre et data URI.
+  -- Le BlitBuffer est toujours libéré ici ; le moteur ne garde que le masque.
+  load_image: (source) ->
+    return nil unless type(source) == "string" and #source > 0
+    is_file = is_file_path source
+    data = if is_file then read_file source else source
+    return nil unless data
+    ok, RenderImage = pcall require, "ui/renderimage"
+    return nil unless ok and RenderImage
+    decode = if is_file
+      -> RenderImage\renderImageFile source, false
+    else
+      -> RenderImage\renderImageData source, #source, false
+    ok, bb = pcall decode
+    return nil unless ok and bb
+    ok, result = pcall ->
+      width, height = bb\getWidth!, bb\getHeight!
+      rows = coverage_rows bb, width, height
+      mask = (require "gabc_dropcap").mask_from_coverage rows, width, height
+      href = "data:" .. image_mime(data) .. ";base64," ..
+        ((require "ffi/sha2").bin_to_base64 data)
+      { width: mask.width, height: mask.height, rows: mask.rows, :href }
+    bb\free!
+    if ok then result else nil
 
   font_sizes: ->
     font = require "gabc_font"

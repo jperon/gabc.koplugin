@@ -2,6 +2,62 @@ local fs
 fs = function()
   return require("libs/libkoreader-lfs")
 end
+local is_file_path
+is_file_path = function(source)
+  if source:find("\0", 1, true) then
+    return false
+  end
+  local lfs = fs()
+  return lfs.attributes(source, "mode") == "file"
+end
+local read_file
+read_file = function(path)
+  local f = io.open(path, "rb")
+  if not (f) then
+    return nil
+  end
+  local data = f:read("*a")
+  f:close()
+  return data
+end
+local image_mime
+image_mime = function(data)
+  if data:sub(1, 8) == "\137PNG\r\n\26\n" then
+    return "image/png"
+  elseif data:sub(1, 3) == "\255\216\255" then
+    return "image/jpeg"
+  elseif data:sub(1, 4) == "GIF8" then
+    return "image/gif"
+  elseif data:sub(1, 4) == "RIFF" and data:sub(9, 12) == "WEBP" then
+    return "image/webp"
+  else
+    return "application/octet-stream"
+  end
+end
+local coverage_rows
+coverage_rows = function(bb, width, height)
+  local alpha_rows, luminance_rows = { }, { }
+  local has_alpha = false
+  for y = 1, height do
+    local alpha_row, luminance_row = { }, { }
+    for x = 1, width do
+      local color = bb:getPixel(x - 1, y - 1)
+      local alpha = color:getAlpha()
+      if alpha < 255 then
+        has_alpha = true
+      end
+      alpha_row[x] = alpha
+      luminance_row[x] = 255 - ((color:getR() * 299 + color:getG() * 587 + color:getB() * 114) / 1000)
+    end
+    alpha_rows[y] = alpha_row
+    luminance_rows[y] = luminance_row
+  end
+  if has_alpha then
+    return alpha_rows
+  else
+    return luminance_rows
+  end
+end
 local draw_band
 draw_band = function(W, ffi, BlitBuffer, page, width, height, ctm, color)
   local bbox = ffi.new("fz_irect", 0, 0, width, height)
@@ -64,6 +120,59 @@ local M = {
   end,
   load_font = function(text_font)
     return (require("gabc_font")).load(text_font)
+  end,
+  load_image = function(source)
+    if not (type(source) == "string" and #source > 0) then
+      return nil
+    end
+    local is_file = is_file_path(source)
+    local data
+    if is_file then
+      data = read_file(source)
+    else
+      data = source
+    end
+    if not (data) then
+      return nil
+    end
+    local ok, RenderImage = pcall(require, "ui/renderimage")
+    if not (ok and RenderImage) then
+      return nil
+    end
+    local decode
+    if is_file then
+      decode = function()
+        return RenderImage:renderImageFile(source, false)
+      end
+    else
+      decode = function()
+        return RenderImage:renderImageData(source, #source, false)
+      end
+    end
+    local bb
+    ok, bb = pcall(decode)
+    if not (ok and bb) then
+      return nil
+    end
+    local result
+    ok, result = pcall(function()
+      local width, height = bb:getWidth(), bb:getHeight()
+      local rows = coverage_rows(bb, width, height)
+      local mask = (require("gabc_dropcap")).mask_from_coverage(rows, width, height)
+      local href = "data:" .. image_mime(data) .. ";base64," .. ((require("ffi/sha2")).bin_to_base64(data))
+      return {
+        width = mask.width,
+        height = mask.height,
+        rows = mask.rows,
+        href = href
+      }
+    end)
+    bb:free()
+    if ok then
+      return result
+    else
+      return nil
+    end
   end,
   font_sizes = function()
     local font = require("gabc_font")
