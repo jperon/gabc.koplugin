@@ -45,6 +45,16 @@ menu_zones = ->
     read_menu_zone "DTAP_ZONE_MENU_EXT", DEFAULT_MENU_ZONE_EXT
   }
 
+-- Options de lettrine transmises à chaque ouverture. Une valeur absente laisse
+-- l'en-tête GABC (initial-style / initial-image) décider.
+dropcap_options = ->
+  opts = {}
+  lines = Settings.get_dropcap_lines!
+  opts.dropCapLines = lines if lines != nil
+  image = Settings.get_dropcap_image!
+  opts.dropCapImage = image if image
+  opts
+
 FOOTER_MARGIN = 14   -- left/right inset of the location text and progress bar
 BAR_HEIGHT = 3
 -- Marge autour de la gravure, en dp (≈ 3 mm à 160 dpi sur l'émulateur) :
@@ -84,12 +94,14 @@ Viewer = with InputContainer\extend
     @nabc_scale = Settings.get Settings.NABC_KEY
     @staff_line_color = Settings.staff_line_color!
     @orthography_1962 = Settings.get_orthography_1962!
+    @dropcap_lines = Settings.get_dropcap_lines!
+    @dropcap_image = Settings.get_dropcap_image!
     @footer_visible = Settings.get_footer_visible!
     Gabc_engine.set_sizes @note_scale / 100, @text_scale / 100, @nabc_scale / 100
     Gabc_engine.set_staff_line_color @staff_line_color
     Gabc_engine.set_orthography_1962 @orthography_1962
     pages, err = Gabc_engine.open @path, @w, @h, @footer_height!,
-      @margin_x, @margin_y
+      @margin_x, @margin_y, dropcap_options!
     if pages
       @pages = pages
       @render_current!
@@ -132,11 +144,13 @@ Viewer = with InputContainer\extend
   .reopen = =>
     @staff_line_color = Settings.staff_line_color!
     @orthography_1962 = Settings.get_orthography_1962!
+    @dropcap_lines = Settings.get_dropcap_lines!
+    @dropcap_image = Settings.get_dropcap_image!
     Gabc_engine.set_sizes @note_scale / 100, @text_scale / 100, @nabc_scale / 100
     Gabc_engine.set_staff_line_color @staff_line_color
     Gabc_engine.set_orthography_1962 @orthography_1962
     pages, err = Gabc_engine.open @path, @open_w, @open_h, @footer_height!,
-      @margin_x, @margin_y
+      @margin_x, @margin_y, dropcap_options!
     unless pages
       @error = err or _("Cannot open this GABC file")
       UIManager\setDirty @, "full"
@@ -168,6 +182,8 @@ Viewer = with InputContainer\extend
     @nabc_scale = Settings.get Settings.NABC_KEY
     @staff_line_color = Settings.staff_line_color!
     @orthography_1962 = Settings.get_orthography_1962!
+    @dropcap_lines = Settings.get_dropcap_lines!
+    @dropcap_image = Settings.get_dropcap_image!
     @footer_visible = Settings.get_footer_visible!
     if reason == "visual"
       UIManager\setDirty @, "ui"

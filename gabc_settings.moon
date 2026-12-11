@@ -33,6 +33,9 @@ FOOTER_KEY = "gabc_footer_visible"
 STAFF_RED_KEY = "gabc_staff_lines_red"
 STAFF_COLOR_KEY = "gabc_staff_line_color"
 ORTHO_KEY = "gabc_orthography_1962"
+DROPCAP_LINES_KEY = "gabc_dropcap_lines"
+DROPCAP_IMAGE_KEY = "gabc_dropcap_image"
+MAX_DROPCAP_LINES = 12
 -- Rouge des rubriques du bréviaire (CSS `red` de son office).
 DEFAULT_STAFF_COLOR = "#ff0000"
 MIN_NOTE = 10
@@ -131,6 +134,50 @@ save_staff_line_color = (color) ->
 -- Couleur effective transmise au moteur : noir quand l'option est décochée.
 staff_line_color = ->
   if get_staff_lines_red! then get_staff_line_color! else "#000000"
+
+-- Lettrine : nombre de lignes et image facultative. Une valeur absente laisse
+-- l'en-tête GABC (initial-style / initial-image) décider.
+get_dropcap_lines = ->
+  value = tonumber G_reader_settings\readSetting DROPCAP_LINES_KEY
+  return nil unless value
+  math.max 0, math.min MAX_DROPCAP_LINES, math.floor value
+
+save_dropcap_lines = (lines) ->
+  if lines == nil
+    G_reader_settings\delSetting DROPCAP_LINES_KEY
+  else
+    value = math.max 0, math.min MAX_DROPCAP_LINES,
+      math.floor (tonumber(lines) or 1)
+    G_reader_settings\saveSetting DROPCAP_LINES_KEY, value
+  G_reader_settings\flush!
+  get_dropcap_lines!
+
+get_dropcap_image = ->
+  value = G_reader_settings\readSetting DROPCAP_IMAGE_KEY
+  (type(value) == "string" and value != "") and value or nil
+
+save_dropcap_image = (path) ->
+  if path and path != ""
+    G_reader_settings\saveSetting DROPCAP_IMAGE_KEY, path
+  else
+    G_reader_settings\delSetting DROPCAP_IMAGE_KEY
+  G_reader_settings\flush!
+  get_dropcap_image!
+
+-- Sélecteur de fichiers de KOReader, filtré sur les PNG.
+choose_dropcap_image = (on_change) ->
+  PathChooser = require "ui/widget/pathchooser"
+  DataStorage = require "datastorage"
+  current = get_dropcap_image!
+  dir = (current and (current\match "^(.*)/[^/]+$")) or DataStorage\getDataDir!
+  UIManager\show PathChooser\new
+    select_directory: false
+    select_file: true
+    path: dir
+    file_filter: (path) -> (path\lower!\match "%.png$") != nil
+    onConfirm: (path) ->
+      save_dropcap_image path
+      on_change "layout" if on_change
 
 -- Tons proposés : le rouge du bréviaire, puis des rouges plus sombres qui
 -- restent contrastés une fois convertis en niveaux de gris sur une liseuse N&B.
@@ -332,6 +379,7 @@ SettingsDialog = with FocusManager\extend
 M = {
   :NOTE_KEY, :TEXT_KEY, :NABC_KEY, :ROTATION_KEY, :FOOTER_KEY, :STEP, :DEFAULT
   :STAFF_RED_KEY, :STAFF_COLOR_KEY, :ORTHO_KEY, :DEFAULT_STAFF_COLOR
+  :DROPCAP_LINES_KEY, :DROPCAP_IMAGE_KEY, :MAX_DROPCAP_LINES
   :MIN_NOTE, :MAX_NOTE, :MIN_TEXT, :MAX_TEXT
   :MIN_NABC, :MAX_NABC, :NABC_STEP
 
@@ -365,6 +413,12 @@ M = {
   get_staff_line_color: get_staff_line_color
   save_staff_line_color: save_staff_line_color
   staff_line_color: staff_line_color
+
+  get_dropcap_lines: get_dropcap_lines
+  save_dropcap_lines: save_dropcap_lines
+  get_dropcap_image: get_dropcap_image
+  save_dropcap_image: save_dropcap_image
+  choose_dropcap_image: choose_dropcap_image
 
   save: (key, value) ->
     value = clamp key, value
@@ -493,6 +547,56 @@ M = {
     table.insert items, {
       text: _("Staff line color")
       sub_item_table_func: -> M.color_menu_items on_change
+    }
+    table.insert items, {
+      text: _("Drop cap lines")
+      sub_item_table_func: ->
+        entries = {
+          {
+            text: _("From the GABC file")
+            radio: true
+            checked_func: -> M.get_dropcap_lines! == nil
+            callback: ->
+              M.save_dropcap_lines nil
+              on_change "layout" if on_change
+          }
+        }
+        for n in *{0, 1, 2, 3, 4, 5, 6}
+          entries[#entries + 1] = {
+            text: if n == 0 then _("None") else tostring n
+            radio: true
+            checked_func: -> M.get_dropcap_lines! == n
+            callback: ->
+              M.save_dropcap_lines n
+              on_change "layout" if on_change
+          }
+        entries
+    }
+    table.insert items, {
+      text: _("Drop cap image")
+      sub_item_table_func: ->
+        current = M.get_dropcap_image!
+        entries = {
+          {
+            text: _("None")
+            radio: true
+            checked_func: -> M.get_dropcap_image! == nil
+            callback: ->
+              M.save_dropcap_image nil
+              on_change "layout" if on_change
+          }
+          {
+            text: _("Choose a PNG…")
+            callback: -> M.choose_dropcap_image on_change
+          }
+        }
+        if current
+          entries[#entries + 1] = {
+            text: current\match "([^/]+)$" or current
+            checked_func: -> M.get_dropcap_image! == current
+            callback: -> nil
+          }
+        entries
     }
     table.insert items, {
       text: _("Rotate 90°")

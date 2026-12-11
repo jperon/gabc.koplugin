@@ -52,6 +52,19 @@ menu_zones = function()
     read_menu_zone("DTAP_ZONE_MENU_EXT", DEFAULT_MENU_ZONE_EXT)
   }
 end
+local dropcap_options
+dropcap_options = function()
+  local opts = { }
+  local lines = Settings.get_dropcap_lines()
+  if lines ~= nil then
+    opts.dropCapLines = lines
+  end
+  local image = Settings.get_dropcap_image()
+  if image then
+    opts.dropCapImage = image
+  end
+  return opts
+end
 local FOOTER_MARGIN = 14
 local BAR_HEIGHT = 3
 local MARGIN_DP = 15
@@ -86,11 +99,13 @@ do
     self.nabc_scale = Settings.get(Settings.NABC_KEY)
     self.staff_line_color = Settings.staff_line_color()
     self.orthography_1962 = Settings.get_orthography_1962()
+    self.dropcap_lines = Settings.get_dropcap_lines()
+    self.dropcap_image = Settings.get_dropcap_image()
     self.footer_visible = Settings.get_footer_visible()
     Gabc_engine.set_sizes(self.note_scale / 100, self.text_scale / 100, self.nabc_scale / 100)
     Gabc_engine.set_staff_line_color(self.staff_line_color)
     Gabc_engine.set_orthography_1962(self.orthography_1962)
-    local pages, err = Gabc_engine.open(self.path, self.w, self.h, self:footer_height(), self.margin_x, self.margin_y)
+    local pages, err = Gabc_engine.open(self.path, self.w, self.h, self:footer_height(), self.margin_x, self.margin_y, dropcap_options())
     if pages then
       self.pages = pages
       self:render_current()
@@ -175,10 +190,12 @@ do
   _with_0.reopen = function(self)
     self.staff_line_color = Settings.staff_line_color()
     self.orthography_1962 = Settings.get_orthography_1962()
+    self.dropcap_lines = Settings.get_dropcap_lines()
+    self.dropcap_image = Settings.get_dropcap_image()
     Gabc_engine.set_sizes(self.note_scale / 100, self.text_scale / 100, self.nabc_scale / 100)
     Gabc_engine.set_staff_line_color(self.staff_line_color)
     Gabc_engine.set_orthography_1962(self.orthography_1962)
-    local pages, err = Gabc_engine.open(self.path, self.open_w, self.open_h, self:footer_height(), self.margin_x, self.margin_y)
+    local pages, err = Gabc_engine.open(self.path, self.open_w, self.open_h, self:footer_height(), self.margin_x, self.margin_y, dropcap_options())
     if not (pages) then
       self.error = err or _("Cannot open this GABC file")
       UIManager:setDirty(self, "full")
@@ -211,6 +228,8 @@ do
     self.nabc_scale = Settings.get(Settings.NABC_KEY)
     self.staff_line_color = Settings.staff_line_color()
     self.orthography_1962 = Settings.get_orthography_1962()
+    self.dropcap_lines = Settings.get_dropcap_lines()
+    self.dropcap_image = Settings.get_dropcap_image()
     self.footer_visible = Settings.get_footer_visible()
     if reason == "visual" then
       UIManager:setDirty(self, "ui")

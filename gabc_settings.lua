@@ -26,6 +26,9 @@ local FOOTER_KEY = "gabc_footer_visible"
 local STAFF_RED_KEY = "gabc_staff_lines_red"
 local STAFF_COLOR_KEY = "gabc_staff_line_color"
 local ORTHO_KEY = "gabc_orthography_1962"
+local DROPCAP_LINES_KEY = "gabc_dropcap_lines"
+local DROPCAP_IMAGE_KEY = "gabc_dropcap_image"
+local MAX_DROPCAP_LINES = 12
 local DEFAULT_STAFF_COLOR = "#ff0000"
 local MIN_NOTE = 10
 local MAX_NOTE = 400
@@ -146,6 +149,61 @@ staff_line_color = function()
   else
     return "#000000"
   end
+end
+local get_dropcap_lines
+get_dropcap_lines = function()
+  local value = tonumber(G_reader_settings:readSetting(DROPCAP_LINES_KEY))
+  if not (value) then
+    return nil
+  end
+  return math.max(0, math.min(MAX_DROPCAP_LINES, math.floor(value)))
+end
+local save_dropcap_lines
+save_dropcap_lines = function(lines)
+  if lines == nil then
+    G_reader_settings:delSetting(DROPCAP_LINES_KEY)
+  else
+    local value = math.max(0, math.min(MAX_DROPCAP_LINES, math.floor((tonumber(lines) or 1))))
+    G_reader_settings:saveSetting(DROPCAP_LINES_KEY, value)
+  end
+  G_reader_settings:flush()
+  return get_dropcap_lines()
+end
+local get_dropcap_image
+get_dropcap_image = function()
+  local value = G_reader_settings:readSetting(DROPCAP_IMAGE_KEY)
+  return (type(value) == "string" and value ~= "") and value or nil
+end
+local save_dropcap_image
+save_dropcap_image = function(path)
+  if path and path ~= "" then
+    G_reader_settings:saveSetting(DROPCAP_IMAGE_KEY, path)
+  else
+    G_reader_settings:delSetting(DROPCAP_IMAGE_KEY)
+  end
+  G_reader_settings:flush()
+  return get_dropcap_image()
+end
+local choose_dropcap_image
+choose_dropcap_image = function(on_change)
+  local PathChooser = require("ui/widget/pathchooser")
+  local DataStorage = require("datastorage")
+  local current = get_dropcap_image()
+  local dir = (current and (current:match("^(.*)/[^/]+$"))) or DataStorage:getDataDir()
+  return UIManager:show(PathChooser:new({
+    select_directory = false,
+    select_file = true,
+    path = dir,
+    file_filter = function(path)
+      return (path:lower():match("%.png$")) ~= nil
+    end,
+    onConfirm = function(path)
+      save_dropcap_image(path)
+      if on_change then
+        return on_change("layout")
+      end
+    end
+  }))
 end
 local COLOR_CHOICES = {
   {
@@ -458,6 +516,9 @@ M = {
   STAFF_COLOR_KEY = STAFF_COLOR_KEY,
   ORTHO_KEY = ORTHO_KEY,
   DEFAULT_STAFF_COLOR = DEFAULT_STAFF_COLOR,
+  DROPCAP_LINES_KEY = DROPCAP_LINES_KEY,
+  DROPCAP_IMAGE_KEY = DROPCAP_IMAGE_KEY,
+  MAX_DROPCAP_LINES = MAX_DROPCAP_LINES,
   MIN_NOTE = MIN_NOTE,
   MAX_NOTE = MAX_NOTE,
   MIN_TEXT = MIN_TEXT,
@@ -498,6 +559,11 @@ M = {
   get_staff_line_color = get_staff_line_color,
   save_staff_line_color = save_staff_line_color,
   staff_line_color = staff_line_color,
+  get_dropcap_lines = get_dropcap_lines,
+  save_dropcap_lines = save_dropcap_lines,
+  get_dropcap_image = get_dropcap_image,
+  save_dropcap_image = save_dropcap_image,
+  choose_dropcap_image = choose_dropcap_image,
   save = function(key, value)
     value = clamp(key, value)
     G_reader_settings:saveSetting(key, value)
@@ -700,6 +766,97 @@ M = {
       text = _("Staff line color"),
       sub_item_table_func = function()
         return M.color_menu_items(on_change)
+      end
+    })
+    table.insert(items, {
+      text = _("Drop cap lines"),
+      sub_item_table_func = function()
+        local entries = {
+          {
+            text = _("From the GABC file"),
+            radio = true,
+            checked_func = function()
+              return M.get_dropcap_lines() == nil
+            end,
+            callback = function()
+              M.save_dropcap_lines(nil)
+              if on_change then
+                return on_change("layout")
+              end
+            end
+          }
+        }
+        local _list_0 = {
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        }
+        for _index_0 = 1, #_list_0 do
+          local n = _list_0[_index_0]
+          entries[#entries + 1] = {
+            text = (function()
+              if n == 0 then
+                return _("None")
+              else
+                return tostring(n)
+              end
+            end)(),
+            radio = true,
+            checked_func = function()
+              return M.get_dropcap_lines() == n
+            end,
+            callback = function()
+              M.save_dropcap_lines(n)
+              if on_change then
+                return on_change("layout")
+              end
+            end
+          }
+        end
+        return entries
+      end
+    })
+    table.insert(items, {
+      text = _("Drop cap image"),
+      sub_item_table_func = function()
+        local current = M.get_dropcap_image()
+        local entries = {
+          {
+            text = _("None"),
+            radio = true,
+            checked_func = function()
+              return M.get_dropcap_image() == nil
+            end,
+            callback = function()
+              M.save_dropcap_image(nil)
+              if on_change then
+                return on_change("layout")
+              end
+            end
+          },
+          {
+            text = _("Choose a PNG…"),
+            callback = function()
+              return M.choose_dropcap_image(on_change)
+            end
+          }
+        }
+        if current then
+          entries[#entries + 1] = {
+            text = current:match("([^/]+)$" or current),
+            checked_func = function()
+              return M.get_dropcap_image() == current
+            end,
+            callback = function()
+              return nil
+            end
+          }
+        end
+        return entries
       end
     })
     table.insert(items, {

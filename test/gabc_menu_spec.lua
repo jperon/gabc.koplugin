@@ -130,7 +130,7 @@ end
 
 local settings_texts = {
     "Sizes…", "Reset sizes", "Rotate 90°", "Show position bar",
-    "Red staff lines", "Staff line color",
+    "Red staff lines", "Staff line color", "Drop cap lines", "Drop cap image",
 }
 local root = {}
 Gabc:addToMainMenu(root)
@@ -258,6 +258,24 @@ colors[2].callback()
 assert(saved[Settings.STAFF_COLOR_KEY] == "#8b0000", "the colour preset was not saved")
 assert(last_event() == "layout", "the staff-line colour must re-engrave")
 Settings.save_staff_line_color(Settings.DEFAULT_STAFF_COLOR)
+
+-- Lettrine : choix « depuis le GABC », aucune, N lignes ; image facultative.
+local line_entries = plugin_items["Drop cap lines"].sub_item_table_func()
+assert(#line_entries == 8, "the drop cap lines submenu must offer auto, none and 1..6")
+assert(line_entries[1].checked_func(), "drop cap lines must default to the GABC header")
+line_entries[4].callback()  -- 2 lines
+assert(Settings.get_dropcap_lines() == 2, "the drop cap line count was not saved")
+assert(last_event() == "layout", "the drop cap line count must re-engrave")
+local image_entries = plugin_items["Drop cap image"].sub_item_table_func()
+assert(#image_entries == 2, "the drop cap image submenu must offer none and choose")
+Settings.save_dropcap_image("/tmp/lettrine.png")
+assert(Settings.get_dropcap_image() == "/tmp/lettrine.png", "the drop cap image was not saved")
+assert(#plugin_items["Drop cap image"].sub_item_table_func() == 3,
+    "the chosen image must appear in the submenu")
+image_entries[1].callback()
+assert(Settings.get_dropcap_image() == nil, "the drop cap image was not cleared")
+assert(last_event() == "layout", "clearing the drop cap image must re-engrave")
+Settings.save_dropcap_lines(nil)
 
 Settings.save(Settings.NOTE_KEY, 150)
 plugin_items["Reset sizes"].callback()
