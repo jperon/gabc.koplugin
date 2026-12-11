@@ -26,6 +26,15 @@ local INMANUS = "R.br. In manus tuas, Dómine, * Comméndo spíritum meum.\n" ..
     "R. Comméndo spíritum meum.\n" ..
     "&Gloria1\n" ..
     "R. In manus tuas, Dómine, * Comméndo spíritum meum."
+-- Plusieurs ℟. après le verset : chacun est une reprise, le Gloria garde sa
+-- place, et la reprise finale n'est un « corpus » que si son texte est celui
+-- du corps.
+local MULTI = "R. Corpus primum, * Quod cantatur.\n" ..
+    "V. Versus primus.\n" ..
+    "R. Prima reprise.\n" ..
+    "R. Secunda reprise.\n" ..
+    "&Gloria1\n" ..
+    "R. Tertia reprise."
 
 local function kinds(parts)
     local out = {}
@@ -122,12 +131,22 @@ local direct = handle:lookup_responsory(raw, {"Solesmes"})
 assert(direct, "découpage local sans plan")
 check(direct, "corpus,versus,repetitio,gloria,corpus", 13127, "découpage local")
 
+-- Plusieurs reprises après le verset : toutes comptent (jamais seulement la
+-- première et la dernière), et la reprise finale reste une reprise quand son
+-- texte diffère du corps.
+local multi = handle:lookup_responsory(MULTI, {})
+assert(kinds(multi) == "corpus,versus,repetitio,repetitio,gloria,repetitio",
+    "multi-reprises: " .. kinds(multi))
+assert(multi[3].text == "prima reprise" and multi[4].text == "secunda reprise",
+    "reprises après le verset incomplètes")
+assert(multi[6].text == "tertia reprise", "reprise finale perdue")
+
 -- Sans plan ni segment, chaque partie reste en texte (aucun GABC inventé) ;
 -- un texte qui n'est pas un répons rend une liste vide, sans erreur.
 local unknown = handle:lookup_responsory("R.br. Inconnu, * Nihil.\nV. Nihil.", {})
-assert(#unknown == 3 and unknown[1].kind == "corpus" and unknown[2].kind == "versus",
+assert(#unknown == 2 and unknown[1].kind == "corpus" and unknown[2].kind == "versus",
     "parties de texte inattendues")
-check(unknown, "corpus,versus,corpus", nil, "sans segment")
+check(unknown, "corpus,versus", nil, "sans segment")
 local none = handle:lookup_responsory("texte quelconque sans répons", {})
 assert(type(none) == "table" and #none == 0, "texte inconnu : réponse inattendue")
 
