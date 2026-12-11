@@ -184,12 +184,17 @@ tone_of = function(row)
 end
 local raw_parts
 raw_parts = function(text)
+  local entries = { }
   local corpus = nil
-  local versus = nil
-  local reprise = nil
-  local final = nil
   local seen_verse = false
   local gloria = false
+  local push
+  push = function(role, value)
+    entries[#entries + 1] = {
+      role = role,
+      text = tostring(value)
+    }
+  end
   for line0 in tostring(text or ""):gmatch("[^\n]*") do
     local _continue_0 = false
     repeat
@@ -199,17 +204,38 @@ raw_parts = function(text)
         break
       end
       local lower = line:lower()
+      if lower:match("^%(%s*sed%f[%W]" or line:match("^[$@_]")) then
+        _continue_0 = true
+        break
+      end
       if lower:match("^&gloria") then
-        gloria = true
+        if not (gloria) then
+          push("gloria", CANONICAL_GLORIA)
+          gloria = true
+        end
         _continue_0 = true
         break
       end
       local prefix = (lower:match("^v%.%s+"))
       if prefix then
-        if versus == nil then
-          versus = line:sub(#prefix + 1)
+        local body = line:sub(#prefix + 1)
+        if (normalize_text(body)):match("^gloria patri") then
+          if not (gloria) then
+            push("gloria", body)
+            gloria = true
+          end
+        elseif not seen_verse then
+          push("versus", body)
+          seen_verse = true
         end
-        seen_verse = true
+        _continue_0 = true
+        break
+      end
+      if line:sub(1, 1) == "*" then
+        local last = entries[#entries]
+        if last then
+          last.text = last.text .. " " .. line
+        end
         _continue_0 = true
         break
       end
@@ -218,19 +244,29 @@ raw_parts = function(text)
         local part = line:sub(#prefix + 1)
         if corpus == nil then
           corpus = part
+          push("corpus", part)
         elseif seen_verse then
-          if reprise == nil then
-            reprise = part
-          else
-            final = part
-          end
+          push("reponse", part)
         end
+        _continue_0 = true
+        break
       end
       _continue_0 = true
     until true
     if not _continue_0 then
       break
     end
+  end
+  local corpus_norm = nil
+  for _index_0 = 1, #entries do
+    local entry = entries[_index_0]
+    if entry.role == "corpus" then
+      corpus_norm = normalize_text(entry.text)
+      break
+    end
+  end
+  if corpus_norm == nil and corpus then
+    corpus_norm = normalize_text(corpus)
   end
   local parts = { }
   local add
@@ -248,13 +284,14 @@ raw_parts = function(text)
       key = text_key(normalized)
     }
   end
-  add("corpus", corpus)
-  add("versus", versus)
-  add("repetitio", reprise)
-  if gloria then
-    add("gloria", CANONICAL_GLORIA)
+  for _index_0 = 1, #entries do
+    local entry = entries[_index_0]
+    local kind = entry.role
+    if entry.role == "reponse" then
+      kind = (normalize_text(entry.text) == corpus_norm) and "corpus" or "repetitio"
+    end
+    add(kind, entry.text)
   end
-  add("corpus", final or corpus)
   return parts
 end
 local without_initial

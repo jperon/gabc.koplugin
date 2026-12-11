@@ -164,48 +164,73 @@ tone_of = (row) ->
   }
 
 -- Port de parseResponseParts (src/segments.coffee) : le texte DO des répons
--- n'est pas le texte indexé, il garde les lignes R./V./&Gloria.
+-- n'est pas le texte indexé, il garde les lignes R./V./&Gloria. Le premier
+-- R. ouvre le corps ; chacun des suivants, après le verset, est une reprise
+-- (y compris la reprise finale après le Gloria). Une reprise dont le texte
+-- est celui du corps garde le kind « corpus » : le lecteur revient au corps.
 raw_parts = (text) ->
+  entries = {}
   corpus = nil
-  versus = nil
-  reprise = nil
-  final = nil
   seen_verse = false
   gloria = false
+  push = (role, value) ->
+    entries[#entries + 1] = {role: role, text: tostring value}
   for line0 in tostring(text or "")\gmatch "[^\n]*"
     line = (line0\match "^%s*(.-)%s*$")
     continue if line == ""
     lower = line\lower!
+    -- Rubriques, renvois non résolus, contrôles de mise en page : pas des
+    -- paroles.
+    continue if lower\match "^%(%s*sed%f[%W]" or line\match "^[$@_]"
     if lower\match "^&gloria"
-      gloria = true
+      unless gloria
+        push "gloria", CANONICAL_GLORIA
+        gloria = true
       continue
     prefix = (lower\match "^v%.%s+")
     if prefix
-      if versus == nil
-        versus = line\sub(#prefix + 1)
-      seen_verse = true
+      body = line\sub #prefix + 1
+      -- « V. Glória Patri » est la doxologie, pas le verset.
+      if (normalize_text body)\match "^gloria patri"
+        unless gloria
+          push "gloria", body
+          gloria = true
+      elseif not seen_verse
+        push "versus", body
+        seen_verse = true
+      continue
+    if line\sub(1, 1) == "*"
+      -- Suite d'un corps long : elle appartient à la partie précédente.
+      last = entries[#entries]
+      last.text = last.text .. " " .. line if last
       continue
     prefix = (lower\match "^r%.br%.%s+") or (lower\match "^r%.%s+")
     if prefix
-      part = line\sub(#prefix + 1)
+      part = line\sub #prefix + 1
       if corpus == nil
         corpus = part
+        push "corpus", part
       elseif seen_verse
-        if reprise == nil
-          reprise = part
-        else
-          final = part
+        push "reponse", part
+      -- Avant le verset, c'est la répétition du corps : déjà présente.
+      continue
+  corpus_norm = nil
+  for entry in *entries
+    if entry.role == "corpus"
+      corpus_norm = normalize_text entry.text
+      break
+  corpus_norm = normalize_text corpus if corpus_norm == nil and corpus
   parts = {}
   add = (kind, value) ->
     return if value == nil
     normalized = normalize_text value
     return if normalized == ""
     parts[#parts + 1] = {kind: kind, text: normalized, key: text_key(normalized)}
-  add "corpus", corpus
-  add "versus", versus
-  add "repetitio", reprise
-  add "gloria", CANONICAL_GLORIA if gloria
-  add "corpus", final or corpus
+  for entry in *entries
+    kind = entry.role
+    if entry.role == "reponse"
+      kind = (normalize_text(entry.text) == corpus_norm) and "corpus" or "repetitio"
+    add kind, entry.text
   parts
 
 -- Une seule lettrine par pièce : toute partie après la première reprend le
