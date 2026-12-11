@@ -122,8 +122,13 @@ assert_line_geometry = (score, label) ->
         prevLyric = lyric
     last = score.notations[line.notationsStartIndex + line.numNotationsOnLine]
     if last
-      assert last.bounds\right! + (last.calculatedTrailingSpace or 0) <= line.staffRight + 0.01,
-        "#{label} : ligne #{li} au-delà de la largeur"
+      if last.isDivider
+        -- L'espace après une barre finale n'est pas dessiné : ne pas le compter.
+        assert last.bounds\right! <= line.staffRight + 0.01,
+          "#{label} : barre finale hors largeur ligne #{li}"
+      else
+        assert last.bounds\right! + (last.calculatedTrailingSpace or 0) <= line.staffRight + 0.01,
+          "#{label} : ligne #{li} au-delà de la largeur"
   assert dividers > 0, "#{label} : aucune barre"
 
 -- (1) Unisson dans un melisma : le gg reste ensemble ; quand la paire ne

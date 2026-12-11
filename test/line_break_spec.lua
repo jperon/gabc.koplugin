@@ -174,7 +174,11 @@ assert_line_geometry = function(score, label)
     end
     local last = score.notations[line.notationsStartIndex + line.numNotationsOnLine]
     if last then
-      assert(last.bounds:right() + (last.calculatedTrailingSpace or 0) <= line.staffRight + 0.01, tostring(label) .. " : ligne " .. tostring(li) .. " au-delà de la largeur")
+      if last.isDivider then
+        assert(last.bounds:right() <= line.staffRight + 0.01, tostring(label) .. " : barre finale hors largeur ligne " .. tostring(li))
+      else
+        assert(last.bounds:right() + (last.calculatedTrailingSpace or 0) <= line.staffRight + 0.01, tostring(label) .. " : ligne " .. tostring(li) .. " au-delà de la largeur")
+      end
     end
   end
   return assert(dividers > 0, tostring(label) .. " : aucune barre")
