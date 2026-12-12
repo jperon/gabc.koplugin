@@ -5,6 +5,10 @@ local NABC_KEY = "gabc_nabc_scale"
 local STAFF_RED_KEY = "gabc_staff_lines_red"
 local STAFF_COLOR_KEY = "gabc_staff_line_color"
 local ORTHO_KEY = "gabc_orthography_1962"
+local BAR_BREAK_KEY = "gabc_bar_break_preference"
+local MIN_BAR_BREAK = 0
+local MAX_BAR_BREAK = 3
+local DEFAULT_BAR_BREAK = 1
 local DEFAULT_STAFF_COLOR = "#ff0000"
 local engine_version_cache = nil
 local engine_version
@@ -81,6 +85,19 @@ orthography_1962 = function(opts)
   end
   return value ~= false
 end
+local bar_break_preference
+bar_break_preference = function(opts)
+  local value = opts and opts.bar_break_preference
+  if value == nil then
+    value = setting_value(BAR_BREAK_KEY)
+  end
+  value = tonumber(value)
+  if not (value) then
+    value = DEFAULT_BAR_BREAK
+  end
+  value = math.floor(value)
+  return math.max(MIN_BAR_BREAK, math.min(MAX_BAR_BREAK, value))
+end
 local is_colored
 is_colored = function(color)
   return color and color ~= "#000" and color ~= "#000000"
@@ -122,7 +139,7 @@ font_identity = function(text_font)
   return table.concat(parts, ";")
 end
 local cache_name
-cache_name = function(gabc, width, note, text, nabc, mode, split, staff_color, text_font, ortho)
+cache_name = function(gabc, width, note, text, nabc, mode, split, staff_color, text_font, ortho, bar_break)
   local digest = (env.get()).sha1(table.concat({
     gabc,
     tostring(width),
@@ -140,6 +157,7 @@ cache_name = function(gabc, width, note, text, nabc, mode, split, staff_color, t
         return "source"
       end
     end)()),
+    tostring(bar_break),
     engine_version()
   }, "\0"))
   return digest .. ".png"
@@ -253,7 +271,8 @@ render_png = function(gabc, opts)
   local split = opts.split_lines == true
   local color = staff_line_color(opts)
   local ortho = orthography_1962(opts)
-  local path = dir .. "/" .. cache_name(gabc, width, note, text, nabc, opts.mode, split, color, opts.text_font, ortho)
+  local bar_break = bar_break_preference(opts)
+  local path = dir .. "/" .. cache_name(gabc, width, note, text, nabc, opts.mode, split, color, opts.text_font, ortho, bar_break)
   if split then
     local cached = read_split_cache(path, dir)
     if cached then
@@ -279,7 +298,8 @@ render_png = function(gabc, opts)
     mode = opts.mode,
     staff_line_color = color,
     text_font = opts.text_font,
-    orthography_1962 = ortho
+    orthography_1962 = ortho,
+    bar_break_preference = bar_break
   })
   if not (svg) then
     return nil, engine.readable_error(engrave_error)
@@ -360,6 +380,10 @@ local M = {
   NABC_KEY = NABC_KEY,
   STAFF_RED_KEY = STAFF_RED_KEY,
   STAFF_COLOR_KEY = STAFF_COLOR_KEY,
+  BAR_BREAK_KEY = BAR_BREAK_KEY,
+  MIN_BAR_BREAK = MIN_BAR_BREAK,
+  MAX_BAR_BREAK = MAX_BAR_BREAK,
+  DEFAULT_BAR_BREAK = DEFAULT_BAR_BREAK,
   DEFAULT_STAFF_COLOR = DEFAULT_STAFF_COLOR,
   available = function()
     local ok, engine = pcall(require, "gabc_engine")
@@ -384,7 +408,7 @@ local M = {
     end
     local dir = opts.cache_dir or default_cache_dir()
     local note, text, nabc = sizes(opts)
-    return dir .. "/" .. cache_name(gabc, math.floor(width), note, text, nabc, opts.mode, nil, staff_line_color(opts), opts.text_font, orthography_1962(opts))
+    return dir .. "/" .. cache_name(gabc, math.floor(width), note, text, nabc, opts.mode, nil, staff_line_color(opts), opts.text_font, orthography_1962(opts), bar_break_preference(opts))
   end
 }
 return M

@@ -26,6 +26,7 @@ local FOOTER_KEY = "gabc_footer_visible"
 local STAFF_RED_KEY = "gabc_staff_lines_red"
 local STAFF_COLOR_KEY = "gabc_staff_line_color"
 local ORTHO_KEY = "gabc_orthography_1962"
+local BAR_BREAK_KEY = "gabc_bar_break_preference"
 local DROPCAP_LINES_KEY = "gabc_dropcap_lines"
 local DROPCAP_IMAGE_KEY = "gabc_dropcap_image"
 local MAX_DROPCAP_LINES = 12
@@ -37,6 +38,9 @@ local MAX_TEXT = 300
 local MIN_NABC = 50
 local MAX_NABC = 200
 local NABC_STEP = 1
+local MIN_BAR_BREAK = 0
+local MAX_BAR_BREAK = 3
+local DEFAULT_BAR_BREAK = 1
 local STEP = 10
 local DEFAULT = 100
 local ROTATION_MODES = {
@@ -98,6 +102,22 @@ local save_footer_visible
 save_footer_visible = function(visible)
   local value = visible ~= false
   G_reader_settings:saveSetting(FOOTER_KEY, value)
+  G_reader_settings:flush()
+  return value
+end
+local get_bar_break_preference
+get_bar_break_preference = function()
+  local value = tonumber(G_reader_settings:readSetting(BAR_BREAK_KEY))
+  if not (value) then
+    return DEFAULT_BAR_BREAK
+  end
+  value = math.floor(value)
+  return math.max(MIN_BAR_BREAK, math.min(MAX_BAR_BREAK, value))
+end
+local save_bar_break_preference
+save_bar_break_preference = function(value)
+  value = math.max(MIN_BAR_BREAK, math.min(MAX_BAR_BREAK, math.floor((tonumber(value) or DEFAULT_BAR_BREAK))))
+  G_reader_settings:saveSetting(BAR_BREAK_KEY, value)
   G_reader_settings:flush()
   return value
 end
@@ -516,6 +536,10 @@ M = {
   STAFF_COLOR_KEY = STAFF_COLOR_KEY,
   ORTHO_KEY = ORTHO_KEY,
   DEFAULT_STAFF_COLOR = DEFAULT_STAFF_COLOR,
+  BAR_BREAK_KEY = BAR_BREAK_KEY,
+  MIN_BAR_BREAK = MIN_BAR_BREAK,
+  MAX_BAR_BREAK = MAX_BAR_BREAK,
+  DEFAULT_BAR_BREAK = DEFAULT_BAR_BREAK,
   DROPCAP_LINES_KEY = DROPCAP_LINES_KEY,
   DROPCAP_IMAGE_KEY = DROPCAP_IMAGE_KEY,
   MAX_DROPCAP_LINES = MAX_DROPCAP_LINES,
@@ -556,6 +580,8 @@ M = {
   save_staff_lines_red = save_staff_lines_red,
   get_orthography_1962 = get_orthography_1962,
   save_orthography_1962 = save_orthography_1962,
+  get_bar_break_preference = get_bar_break_preference,
+  save_bar_break_preference = save_bar_break_preference,
   get_staff_line_color = get_staff_line_color,
   save_staff_line_color = save_staff_line_color,
   staff_line_color = staff_line_color,
@@ -738,6 +764,35 @@ M = {
         end
       }
     }
+    table.insert(items, {
+      text = _("Bar break preference"),
+      sub_item_table_func = function()
+        local entries = { }
+        local _list_0 = {
+          MIN_BAR_BREAK,
+          1,
+          2,
+          MAX_BAR_BREAK
+        }
+        for _index_0 = 1, #_list_0 do
+          local n = _list_0[_index_0]
+          entries[#entries + 1] = {
+            text = tostring(n),
+            radio = true,
+            checked_func = function()
+              return M.get_bar_break_preference() == n
+            end,
+            callback = function()
+              M.save_bar_break_preference(n)
+              if on_change then
+                return on_change("layout")
+              end
+            end
+          }
+        end
+        return entries
+      end
+    })
     table.insert(items, {
       text = _("1962 spelling"),
       checked_func = function()

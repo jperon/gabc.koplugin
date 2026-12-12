@@ -327,6 +327,7 @@ settings_stub = {
   get_footer_visible: -> true
   save_footer_visible: (visible) -> values.gabc_footer_visible = visible
   get_orthography_1962: -> false
+  get_bar_break_preference: -> 1
   get_dropcap_lines: -> nil
   get_dropcap_image: -> nil
   staff_line_color: -> "#ff0000"

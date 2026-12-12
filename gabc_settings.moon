@@ -33,6 +33,7 @@ FOOTER_KEY = "gabc_footer_visible"
 STAFF_RED_KEY = "gabc_staff_lines_red"
 STAFF_COLOR_KEY = "gabc_staff_line_color"
 ORTHO_KEY = "gabc_orthography_1962"
+BAR_BREAK_KEY = "gabc_bar_break_preference"
 DROPCAP_LINES_KEY = "gabc_dropcap_lines"
 DROPCAP_IMAGE_KEY = "gabc_dropcap_image"
 MAX_DROPCAP_LINES = 12
@@ -47,6 +48,11 @@ MAX_TEXT = 300
 MIN_NABC = 50
 MAX_NABC = 200
 NABC_STEP = 1
+-- Préférence de coupure aux barres : 0 = coupures historiques, 1 = barème
+-- par importance de barre, 2 et 3 = préférence renforcée.
+MIN_BAR_BREAK = 0
+MAX_BAR_BREAK = 3
+DEFAULT_BAR_BREAK = 1
 STEP = 10
 DEFAULT = 100
 
@@ -96,6 +102,20 @@ get_footer_visible = ->
 save_footer_visible = (visible) ->
   value = visible ~= false
   G_reader_settings\saveSetting FOOTER_KEY, value
+  G_reader_settings\flush!
+  value
+
+-- Préférence de coupure après une barre : entière de 0 à 3, 1 par défaut.
+get_bar_break_preference = ->
+  value = tonumber G_reader_settings\readSetting BAR_BREAK_KEY
+  return DEFAULT_BAR_BREAK unless value
+  value = math.floor value
+  math.max MIN_BAR_BREAK, math.min MAX_BAR_BREAK, value
+
+save_bar_break_preference = (value) ->
+  value = math.max MIN_BAR_BREAK,
+    math.min MAX_BAR_BREAK, math.floor (tonumber(value) or DEFAULT_BAR_BREAK)
+  G_reader_settings\saveSetting BAR_BREAK_KEY, value
   G_reader_settings\flush!
   value
 
@@ -379,6 +399,7 @@ SettingsDialog = with FocusManager\extend
 M = {
   :NOTE_KEY, :TEXT_KEY, :NABC_KEY, :ROTATION_KEY, :FOOTER_KEY, :STEP, :DEFAULT
   :STAFF_RED_KEY, :STAFF_COLOR_KEY, :ORTHO_KEY, :DEFAULT_STAFF_COLOR
+  :BAR_BREAK_KEY, :MIN_BAR_BREAK, :MAX_BAR_BREAK, :DEFAULT_BAR_BREAK
   :DROPCAP_LINES_KEY, :DROPCAP_IMAGE_KEY, :MAX_DROPCAP_LINES
   :MIN_NOTE, :MAX_NOTE, :MIN_TEXT, :MAX_TEXT
   :MIN_NABC, :MAX_NABC, :NABC_STEP
@@ -410,6 +431,8 @@ M = {
   save_staff_lines_red: save_staff_lines_red
   get_orthography_1962: get_orthography_1962
   save_orthography_1962: save_orthography_1962
+  get_bar_break_preference: get_bar_break_preference
+  save_bar_break_preference: save_bar_break_preference
   get_staff_line_color: get_staff_line_color
   save_staff_line_color: save_staff_line_color
   staff_line_color: staff_line_color
@@ -529,6 +552,21 @@ M = {
         text: _("Reset sizes")
         callback: -> M.reset_sizes on_change
       }
+    }
+    table.insert items, {
+      text: _("Bar break preference")
+      sub_item_table_func: ->
+        entries = {}
+        for n in *{MIN_BAR_BREAK, 1, 2, MAX_BAR_BREAK}
+          entries[#entries + 1] = {
+            text: tostring n
+            radio: true
+            checked_func: -> M.get_bar_break_preference! == n
+            callback: ->
+              M.save_bar_break_preference n
+              on_change "layout" if on_change
+          }
+        entries
     }
     table.insert items, {
       text: _("1962 spelling")
