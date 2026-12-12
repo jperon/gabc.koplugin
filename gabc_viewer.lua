@@ -65,6 +65,12 @@ dropcap_options = function()
   end
   return opts
 end
+local render_options
+render_options = function()
+  local opts = dropcap_options()
+  opts.bar_break_preference = Settings.get_bar_break_preference()
+  return opts
+end
 local FOOTER_MARGIN = 14
 local BAR_HEIGHT = 3
 local MARGIN_DP = 15
@@ -105,7 +111,7 @@ do
     Gabc_engine.set_sizes(self.note_scale / 100, self.text_scale / 100, self.nabc_scale / 100)
     Gabc_engine.set_staff_line_color(self.staff_line_color)
     Gabc_engine.set_orthography_1962(self.orthography_1962)
-    local pages, err = Gabc_engine.open(self.path, self.w, self.h, self:footer_height(), self.margin_x, self.margin_y, dropcap_options())
+    local pages, err = Gabc_engine.open(self.path, self.w, self.h, self:footer_height(), self.margin_x, self.margin_y, render_options())
     if pages then
       self.pages = pages
       self:render_current()
@@ -195,7 +201,7 @@ do
     Gabc_engine.set_sizes(self.note_scale / 100, self.text_scale / 100, self.nabc_scale / 100)
     Gabc_engine.set_staff_line_color(self.staff_line_color)
     Gabc_engine.set_orthography_1962(self.orthography_1962)
-    local pages, err = Gabc_engine.open(self.path, self.open_w, self.open_h, self:footer_height(), self.margin_x, self.margin_y, dropcap_options())
+    local pages, err = Gabc_engine.open(self.path, self.open_w, self.open_h, self:footer_height(), self.margin_x, self.margin_y, render_options())
     if not (pages) then
       self.error = err or _("Cannot open this GABC file")
       UIManager:setDirty(self, "full")

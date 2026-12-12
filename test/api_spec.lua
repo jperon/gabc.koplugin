@@ -74,6 +74,30 @@ local scaled = api.render_png(gabc, {
     staff_line_red = false,
 })
 assert(scaled and scaled ~= path, "l'échelle doit faire partie de l'empreinte")
+
+-- La préférence de coupure aux barres entre dans l'empreinte : l'option
+-- explicite prime, sinon le réglage utilisateur est lu (défaut 1).
+local pref0 = api.render_png(gabc, {
+    width_px = 640, cache_dir = cache_dir, staff_line_red = false,
+    bar_break_preference = 0,
+})
+assert(pref0 and pref0 ~= path, "bar_break_preference doit faire partie de l'empreinte")
+assert(api.path_for(gabc, { width_px = 640, cache_dir = cache_dir,
+    staff_line_red = false, bar_break_preference = 0 }) == pref0,
+    "path_for doit suivre bar_break_preference")
+G_reader_settings = {
+    readSetting = function(_, key)
+        if key == api.BAR_BREAK_KEY then return 2 end
+    end,
+}
+local pref2 = api.path_for(gabc, { width_px = 640, cache_dir = cache_dir,
+    staff_line_red = false })
+assert(pref2 ~= path and pref2 ~= pref0,
+    "le réglage de coupure aux barres doit changer l'empreinte")
+G_reader_settings = nil
+assert(api.path_for(gabc, { width_px = 640, cache_dir = cache_dir,
+    staff_line_red = false }) == path, "sans réglage, la préférence vaut 1")
+
 local bad, bad_err = api.render_png("sans notes", opts)
 if not (bad == nil and bad_err) then
     error("GABC sans note non refusé: " .. tostring(bad) .. " / " .. tostring(bad_err))

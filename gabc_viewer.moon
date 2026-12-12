@@ -55,6 +55,13 @@ dropcap_options = ->
   opts.dropCapImage = image if image
   opts
 
+-- Options de rendu relues à chaque ouverture : lettrine et préférence de
+-- coupure aux barres (0 = coupures historiques, 1 = barème par défaut).
+render_options = ->
+  opts = dropcap_options!
+  opts.bar_break_preference = Settings.get_bar_break_preference!
+  opts
+
 FOOTER_MARGIN = 14   -- left/right inset of the location text and progress bar
 BAR_HEIGHT = 3
 -- Marge autour de la gravure, en dp (≈ 3 mm à 160 dpi sur l'émulateur) :
@@ -101,7 +108,7 @@ Viewer = with InputContainer\extend
     Gabc_engine.set_staff_line_color @staff_line_color
     Gabc_engine.set_orthography_1962 @orthography_1962
     pages, err = Gabc_engine.open @path, @w, @h, @footer_height!,
-      @margin_x, @margin_y, dropcap_options!
+      @margin_x, @margin_y, render_options!
     if pages
       @pages = pages
       @render_current!
@@ -150,7 +157,7 @@ Viewer = with InputContainer\extend
     Gabc_engine.set_staff_line_color @staff_line_color
     Gabc_engine.set_orthography_1962 @orthography_1962
     pages, err = Gabc_engine.open @path, @open_w, @open_h, @footer_height!,
-      @margin_x, @margin_y, dropcap_options!
+      @margin_x, @margin_y, render_options!
     unless pages
       @error = err or _("Cannot open this GABC file")
       UIManager\setDirty @, "full"

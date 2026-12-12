@@ -408,6 +408,9 @@ local settings_stub = {
   get_orthography_1962 = function()
     return false
   end,
+  get_bar_break_preference = function()
+    return 1
+  end,
   get_dropcap_lines = function()
     return nil
   end,

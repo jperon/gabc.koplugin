@@ -130,7 +130,8 @@ end
 
 local settings_texts = {
     "Sizes…", "Reset sizes", "Rotate 90°", "Show position bar",
-    "Red staff lines", "Staff line color", "Drop cap lines", "Drop cap image",
+    "Red staff lines", "Staff line color", "Bar break preference",
+    "Drop cap lines", "Drop cap image",
 }
 local root = {}
 Gabc:addToMainMenu(root)
@@ -258,6 +259,16 @@ colors[2].callback()
 assert(saved[Settings.STAFF_COLOR_KEY] == "#8b0000", "the colour preset was not saved")
 assert(last_event() == "layout", "the staff-line colour must re-engrave")
 Settings.save_staff_line_color(Settings.DEFAULT_STAFF_COLOR)
+
+-- Préférence de coupure aux barres : quatre valeurs entières, 1 par défaut.
+local break_entries = plugin_items["Bar break preference"].sub_item_table_func()
+assert(#break_entries == 4 and break_entries[2].checked_func(),
+    "bar break preference must offer 0..3 with 1 checked by default")
+break_entries[1].callback()
+assert(Settings.get_bar_break_preference() == 0,
+    "the bar break preference was not saved")
+assert(last_event() == "layout", "the bar break preference must re-engrave")
+Settings.save_bar_break_preference(1)
 
 -- Lettrine : choix « depuis le GABC », aucune, N lignes ; image facultative.
 local line_entries = plugin_items["Drop cap lines"].sub_item_table_func()

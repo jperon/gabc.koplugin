@@ -10,6 +10,12 @@ NABC_KEY = "gabc_nabc_scale"
 STAFF_RED_KEY = "gabc_staff_lines_red"
 STAFF_COLOR_KEY = "gabc_staff_line_color"
 ORTHO_KEY = "gabc_orthography_1962"
+BAR_BREAK_KEY = "gabc_bar_break_preference"
+-- Préférence de coupure aux barres : 0 = coupures historiques, 1 = barème
+-- par importance de barre (défaut), 2 et 3 = préférence renforcée.
+MIN_BAR_BREAK = 0
+MAX_BAR_BREAK = 3
+DEFAULT_BAR_BREAK = 1
 -- Rouge des rubriques du bréviaire (CSS `red` de son office).
 DEFAULT_STAFF_COLOR = "#ff0000"
 
@@ -70,6 +76,16 @@ orthography_1962 = (opts) ->
   value = setting_value ORTHO_KEY if value == nil
   value != false
 
+-- Préférence de coupure aux barres : option explicite, sinon le réglage,
+-- sinon 1. Bornée comme dans le menu (entier de 0 à 3).
+bar_break_preference = (opts) ->
+  value = opts and opts.bar_break_preference
+  value = setting_value BAR_BREAK_KEY if value == nil
+  value = tonumber value
+  value = DEFAULT_BAR_BREAK unless value
+  value = math.floor value
+  math.max MIN_BAR_BREAK, math.min MAX_BAR_BREAK, value
+
 -- Une couleur autre que le noir demande une rastérisation RGB (le rouge doit
 -- survivre au PNG) ; le noir garde le gris 8 bpp, plus léger. Le format entre
 -- dans l'empreinte pour qu'un ancien PNG gris ne soit jamais servi.
@@ -103,7 +119,7 @@ font_identity = (text_font) ->
   table.sort parts
   table.concat parts, ";"
 
-cache_name = (gabc, width, note, text, nabc, mode, split, staff_color, text_font, ortho) ->
+cache_name = (gabc, width, note, text, nabc, mode, split, staff_color, text_font, ortho, bar_break) ->
   digest = (env.get!).sha1 table.concat({
     gabc
     tostring width
@@ -115,6 +131,7 @@ cache_name = (gabc, width, note, text, nabc, mode, split, staff_color, text_font
     color_key(staff_color)
     font_identity(text_font)
     (if ortho then "ortho1962" else "source")
+    tostring bar_break
     engine_version!
   }, "\0")
   digest .. ".png"
@@ -202,7 +219,8 @@ render_png = (gabc, opts) ->
   split = opts.split_lines == true
   color = staff_line_color opts
   ortho = orthography_1962 opts
-  path = dir .. "/" .. cache_name gabc, width, note, text, nabc, opts.mode, split, color, opts.text_font, ortho
+  bar_break = bar_break_preference opts
+  path = dir .. "/" .. cache_name gabc, width, note, text, nabc, opts.mode, split, color, opts.text_font, ortho, bar_break
   if split
     cached = read_split_cache path, dir
     return cached if cached
@@ -222,6 +240,7 @@ render_png = (gabc, opts) ->
     staff_line_color: color
     text_font: opts.text_font
     orthography_1962: ortho
+    bar_break_preference: bar_break
   unless svg
     return nil, engine.readable_error engrave_error
   svg_w, svg_h = engine.parse_size svg
@@ -266,6 +285,7 @@ render_png = (gabc, opts) ->
 M = {
   :render_png
   :NOTE_KEY, :TEXT_KEY, :NABC_KEY, :STAFF_RED_KEY, :STAFF_COLOR_KEY
+  :BAR_BREAK_KEY, :MIN_BAR_BREAK, :MAX_BAR_BREAK, :DEFAULT_BAR_BREAK
   :DEFAULT_STAFF_COLOR
 
   available: ->
@@ -283,7 +303,8 @@ M = {
     dir = opts.cache_dir or default_cache_dir!
     note, text, nabc = sizes opts
     dir .. "/" .. cache_name(gabc, math.floor(width), note, text, nabc,
-      opts.mode, nil, staff_line_color(opts), opts.text_font, orthography_1962(opts))
+      opts.mode, nil, staff_line_color(opts), opts.text_font,
+      orthography_1962(opts), bar_break_preference(opts))
 }
 
 M
