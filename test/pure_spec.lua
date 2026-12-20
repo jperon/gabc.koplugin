@@ -42,7 +42,7 @@ print("pur: lookup via sqlite3 en sous-processus OK (texte littéral)")
 -- leurs textes et GABC passent par le même adaptateur, donc on vérifie ici
 -- aussi le contenu, pas seulement la structure.
 local inv_path = os.getenv("GABC_INVITATORIUM_DB")
-if io.open(inv_path, "rb") then
+if inv_path and io.open(inv_path, "rb") then
     local inv = assert(lookup.open(inv_path))
     local tones = assert(inv:list_invitatorium_tones("4"))
     assert(#tones == 15, "tons d'invitatoire purs")
