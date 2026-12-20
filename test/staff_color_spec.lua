@@ -126,7 +126,10 @@ local black_pixels, black_pixels_ref = 0, 0
 for i = 0, red_image.width * red_image.height - 1 do
     local r, g, b = red_data[i * 3], red_data[i * 3 + 1], red_data[i * 3 + 2]
     local v = black_data[i]
-    if v == 0 then black_pixels_ref = black_pixels_ref + 1 end
+    -- En gris, une ligne de portée rouge est noire ; en RGB elle reste rouge
+    -- (r > g = b). Elle ne compte donc pas comme note noire : la comparaison
+    -- porte sur le contenu noir, identique dans les deux rastérisations.
+    if v == 0 and (r == g and g == b) then black_pixels_ref = black_pixels_ref + 1 end
     if r == 0 and g == 0 and b == 0 then black_pixels = black_pixels + 1 end
     if r ~= v or g ~= v or b ~= v then
         differing = differing + 1

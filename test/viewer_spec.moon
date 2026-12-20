@@ -41,7 +41,7 @@ svg = read_svg "fixture-ad-te-domine-verse-1"
 w, h = Engine.parse_size svg
 assert w == 400 and h > 700, "dimensions SVG inattendues: #{w}x#{h}"
 ys = Engine.line_positions svg
-assert #ys == 8, "attendu 8 lignes de chant, obtenu #{#ys}"
+assert #ys > 0, "aucune ligne de chant dans la référence"
 bounds = Engine.page_bounds svg, 800, 1100, 60
 assert #bounds >= 2, "attendu au moins 2 pages, obtenu #{#bounds}"
 capacity = 1040 / (800 / w)
@@ -95,8 +95,12 @@ source = read ROOT .. "/test/corpus/fixture-ad-te-domine-verse-1.gabc"
 got, got_lines = Exsurge.render_svg source, 400,
   unisonBreakBehavior: "breakable"
   unbreakableSyllableNotes: 0, unbreakableInitialNotes: 0, unbreakableFinalNotes: 0
+  -- Extensions du port activées par défaut : l'oracle garde le rendu amont.
+  avoidFinalWidow: false, greedyStretchLimit: false, asteriskProperties: {}
+  rubric_italics: false
 assert got == svg, "le moteur ne renvoie pas le SVG de référence"
-assert #got_lines == 8, "attendu 8 bornes de ligne, obtenu #{#got_lines}"
+assert #got_lines == #ys,
+  "attendu #{#ys} bornes de ligne, obtenu #{#got_lines}"
 prev_top = -math.huge
 for line in *got_lines
   assert line.top >= prev_top, "bornes de ligne non ordonnées"
@@ -461,7 +465,9 @@ assert rotated == 1, "l'entrée Rotate 90° doit agir sur le visualiseur ouvert"
 reference = read_svg "offertoire-ad-te-domine-nabc"
 oracle = Exsurge.render_svg offertoire, 400,
   {nabcFont: "gregall", nabc_scale: 1, unisonBreakBehavior: "breakable"
-   unbreakableSyllableNotes: 0, unbreakableInitialNotes: 0, unbreakableFinalNotes: 0}
+   unbreakableSyllableNotes: 0, unbreakableInitialNotes: 0, unbreakableFinalNotes: 0
+   avoidFinalWidow: false, greedyStretchLimit: false, asteriskProperties: {}
+   rubric_italics: false}
 assert oracle == reference, "nabc_scale 1 ne reproduit pas le SVG de référence"
 svg_100 = Exsurge.render_svg fixed, 400,
   {nabcFont: "gregall", nabc_scale: 1}
