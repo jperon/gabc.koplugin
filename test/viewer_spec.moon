@@ -97,7 +97,6 @@ got, got_lines = Exsurge.render_svg source, 400,
   unbreakableSyllableNotes: 0, unbreakableInitialNotes: 0, unbreakableFinalNotes: 0
   -- Extensions du port activées par défaut : l'oracle garde le rendu amont.
   avoidFinalWidow: false, greedyStretchLimit: false, asteriskProperties: {}
-  rubric_italics: false
 assert got == svg, "le moteur ne renvoie pas le SVG de référence"
 assert #got_lines == #ys,
   "attendu #{#ys} bornes de ligne, obtenu #{#got_lines}"
@@ -466,8 +465,7 @@ reference = read_svg "offertoire-ad-te-domine-nabc"
 oracle = Exsurge.render_svg offertoire, 400,
   {nabcFont: "gregall", nabc_scale: 1, unisonBreakBehavior: "breakable"
    unbreakableSyllableNotes: 0, unbreakableInitialNotes: 0, unbreakableFinalNotes: 0
-   avoidFinalWidow: false, greedyStretchLimit: false, asteriskProperties: {}
-   rubric_italics: false}
+   avoidFinalWidow: false, greedyStretchLimit: false, asteriskProperties: {}}
 assert oracle == reference, "nabc_scale 1 ne reproduit pas le SVG de référence"
 svg_100 = Exsurge.render_svg fixed, 400,
   {nabcFont: "gregall", nabc_scale: 1}

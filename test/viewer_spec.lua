@@ -103,8 +103,7 @@ local got, got_lines = Exsurge.render_svg(source, 400, {
   unbreakableFinalNotes = 0,
   avoidFinalWidow = false,
   greedyStretchLimit = false,
-  asteriskProperties = { },
-  rubric_italics = false
+  asteriskProperties = { }
 })
 assert(got == svg, "le moteur ne renvoie pas le SVG de référence")
 assert(#got_lines == #ys, "attendu " .. tostring(#ys) .. " bornes de ligne, obtenu " .. tostring(#got_lines))
@@ -685,8 +684,7 @@ local oracle = Exsurge.render_svg(offertoire, 400, {
   unbreakableFinalNotes = 0,
   avoidFinalWidow = false,
   greedyStretchLimit = false,
-  asteriskProperties = { },
-  rubric_italics = false
+  asteriskProperties = { }
 })
 assert(oracle == reference, "nabc_scale 1 ne reproduit pas le SVG de référence")
 local svg_100 = Exsurge.render_svg(fixed, 400, {
