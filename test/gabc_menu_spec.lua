@@ -131,7 +131,7 @@ end
 local settings_texts = {
     "Sizes…", "Reset sizes", "Rotate 90°", "Show position bar",
     "Red staff lines", "Staff line color", "Bar break preference",
-    "Drop cap lines", "Drop cap image",
+    "Rubric annotation size", "Drop cap lines", "Drop cap image",
 }
 local root = {}
 Gabc:addToMainMenu(root)
@@ -269,6 +269,16 @@ assert(Settings.get_bar_break_preference() == 0,
     "the bar break preference was not saved")
 assert(last_event() == "layout", "the bar break preference must re-engrave")
 Settings.save_bar_break_preference(1)
+
+-- Taille des annotations de rubrique (<alt>) : cinq choix, 100 % par défaut.
+local alt_entries = plugin_items["Rubric annotation size"].sub_item_table_func()
+assert(#alt_entries == 5 and alt_entries[3].checked_func(),
+    "rubric annotation size must offer five values with 100 % checked")
+alt_entries[2].callback()
+assert(Settings.get_rubric_alt() == 80,
+    "the rubric annotation size was not saved")
+assert(last_event() == "layout", "the rubric annotation size must re-engrave")
+Settings.save_rubric_alt(Settings.DEFAULT_RUBRIC_ALT)
 
 -- Lettrine : choix « depuis le GABC », aucune, N lignes ; image facultative.
 local line_entries = plugin_items["Drop cap lines"].sub_item_table_func()

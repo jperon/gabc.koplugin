@@ -250,6 +250,9 @@ ported. `updateMappingsFromSource` and serialisation are not ported
 - `gabc_note_scale` (10–400), `gabc_text_scale` (10–300),
   `gabc_nabc_scale` (50–200): note/text/NABC sizes, step 10 (1 for NABC),
   default 100; the "Reset" button sets them back to 100;
+- `gabc_bar_break_preference` (0–3): bar-break preference, default 1;
+- `gabc_rubric_alt_scale` (50–200): size of `<alt>` rubric annotations in
+  percent of the lyric size, default 100; the menu offers 60/80/100/120/150;
 - `gabc_rotation`: one of the four rotation modes of `Screen`;
 - `gabc_footer_visible`: absent = footer visible;
 - `gabc_staff_lines_red`: absent = red lines; explicit `false` = black;

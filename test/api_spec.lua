@@ -98,6 +98,27 @@ G_reader_settings = nil
 assert(api.path_for(gabc, { width_px = 640, cache_dir = cache_dir,
     staff_line_red = false }) == path, "sans réglage, la préférence vaut 1")
 
+-- La taille des annotations de rubrique <alt> entre aussi dans l'empreinte :
+-- option explicite, puis réglage utilisateur.
+local alt = api.render_png(gabc, {
+    width_px = 640, cache_dir = cache_dir, staff_line_red = false,
+    rubric_alt_scale = 0.8,
+})
+assert(alt and alt ~= path, "rubric_alt_scale doit faire partie de l'empreinte")
+assert(api.path_for(gabc, { width_px = 640, cache_dir = cache_dir,
+    staff_line_red = false, rubric_alt_scale = 0.8 }) == alt,
+    "path_for doit suivre rubric_alt_scale")
+G_reader_settings = {
+    readSetting = function(_, key)
+        if key == api.RUBRIC_ALT_KEY then return 120 end
+    end,
+}
+local alt_setting = api.path_for(gabc, { width_px = 640, cache_dir = cache_dir,
+    staff_line_red = false })
+assert(alt_setting ~= path and alt_setting ~= alt,
+    "le réglage de taille des annotations doit changer l'empreinte")
+G_reader_settings = nil
+
 local bad, bad_err = api.render_png("sans notes", opts)
 if not (bad == nil and bad_err) then
     error("GABC sans note non refusé: " .. tostring(bad) .. " / " .. tostring(bad_err))

@@ -69,6 +69,10 @@ local render_options
 render_options = function()
   local opts = dropcap_options()
   opts.bar_break_preference = Settings.get_bar_break_preference()
+  local alt = Settings.rubric_alt_factor()
+  if alt ~= 1 then
+    opts.rubric_alt_scale = alt
+  end
   return opts
 end
 local FOOTER_MARGIN = 14

@@ -34,6 +34,7 @@ STAFF_RED_KEY = "gabc_staff_lines_red"
 STAFF_COLOR_KEY = "gabc_staff_line_color"
 ORTHO_KEY = "gabc_orthography_1962"
 BAR_BREAK_KEY = "gabc_bar_break_preference"
+RUBRIC_ALT_KEY = "gabc_rubric_alt_scale"
 DROPCAP_LINES_KEY = "gabc_dropcap_lines"
 DROPCAP_IMAGE_KEY = "gabc_dropcap_image"
 MAX_DROPCAP_LINES = 12
@@ -53,6 +54,13 @@ NABC_STEP = 1
 MIN_BAR_BREAK = 0
 MAX_BAR_BREAK = 3
 DEFAULT_BAR_BREAK = 1
+-- Taille des annotations de rubrique <alt>, en pourcentage du corps des
+-- paroles (100 % = même corps). Le Graduale imprime ces annotations plus
+-- petites que le texte chanté : 80 % est proche de la gravure mesurée.
+MIN_RUBRIC_ALT = 50
+MAX_RUBRIC_ALT = 200
+DEFAULT_RUBRIC_ALT = 100
+RUBRIC_ALT_CHOICES = {60, 80, 100, 120, 150}
 STEP = 10
 DEFAULT = 100
 
@@ -69,6 +77,8 @@ bounds = (key) ->
     MIN_NOTE, MAX_NOTE
   elseif key == NABC_KEY
     MIN_NABC, MAX_NABC
+  elseif key == RUBRIC_ALT_KEY
+    MIN_RUBRIC_ALT, MAX_RUBRIC_ALT
   else
     MIN_TEXT, MAX_TEXT
 
@@ -118,6 +128,18 @@ save_bar_break_preference = (value) ->
   G_reader_settings\saveSetting BAR_BREAK_KEY, value
   G_reader_settings\flush!
   value
+
+-- Taille des annotations <alt> : pourcentage du corps des paroles, 100 par
+-- défaut. Le moteur reçoit le facteur (1 = même corps).
+get_rubric_alt = -> clamp RUBRIC_ALT_KEY, (G_reader_settings\readSetting RUBRIC_ALT_KEY)
+
+save_rubric_alt = (value) ->
+  value = clamp RUBRIC_ALT_KEY, value
+  G_reader_settings\saveSetting RUBRIC_ALT_KEY, value
+  G_reader_settings\flush!
+  value
+
+rubric_alt_factor = -> get_rubric_alt! / 100
 
 -- Orthographe des livres de 1962 : activée par défaut, désactivable.
 get_orthography_1962 = -> G_reader_settings\readSetting(ORTHO_KEY) ~= false
@@ -400,6 +422,7 @@ M = {
   :NOTE_KEY, :TEXT_KEY, :NABC_KEY, :ROTATION_KEY, :FOOTER_KEY, :STEP, :DEFAULT
   :STAFF_RED_KEY, :STAFF_COLOR_KEY, :ORTHO_KEY, :DEFAULT_STAFF_COLOR
   :BAR_BREAK_KEY, :MIN_BAR_BREAK, :MAX_BAR_BREAK, :DEFAULT_BAR_BREAK
+  :RUBRIC_ALT_KEY, :MIN_RUBRIC_ALT, :MAX_RUBRIC_ALT, :DEFAULT_RUBRIC_ALT
   :DROPCAP_LINES_KEY, :DROPCAP_IMAGE_KEY, :MAX_DROPCAP_LINES
   :MIN_NOTE, :MAX_NOTE, :MIN_TEXT, :MAX_TEXT
   :MIN_NABC, :MAX_NABC, :NABC_STEP
@@ -433,6 +456,9 @@ M = {
   save_orthography_1962: save_orthography_1962
   get_bar_break_preference: get_bar_break_preference
   save_bar_break_preference: save_bar_break_preference
+  get_rubric_alt: get_rubric_alt
+  save_rubric_alt: save_rubric_alt
+  rubric_alt_factor: rubric_alt_factor
   get_staff_line_color: get_staff_line_color
   save_staff_line_color: save_staff_line_color
   staff_line_color: staff_line_color
@@ -552,6 +578,24 @@ M = {
         text: _("Reset sizes")
         callback: -> M.reset_sizes on_change
       }
+    }
+    table.insert items, {
+      text: _("Rubric annotation size")
+      sub_item_table_func: ->
+        entries = {}
+        for n in *RUBRIC_ALT_CHOICES
+          entries[#entries + 1] = {
+            text: if n == DEFAULT_RUBRIC_ALT
+              _("100 % (lyrics)")
+            else
+              string.format "%d %%", n
+            radio: true
+            checked_func: -> M.get_rubric_alt! == n
+            callback: ->
+              M.save_rubric_alt n
+              on_change "layout" if on_change
+          }
+        entries
     }
     table.insert items, {
       text: _("Bar break preference")

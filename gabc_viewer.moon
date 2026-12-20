@@ -55,11 +55,14 @@ dropcap_options = ->
   opts.dropCapImage = image if image
   opts
 
--- Options de rendu relues à chaque ouverture : lettrine et préférence de
--- coupure aux barres (0 = coupures historiques, 1 = barème par défaut).
+-- Options de rendu relues à chaque ouverture : lettrine, préférence de
+-- coupure aux barres (0 = coupures historiques, 1 = barème par défaut) et
+-- taille des annotations de rubrique (<alt>).
 render_options = ->
   opts = dropcap_options!
   opts.bar_break_preference = Settings.get_bar_break_preference!
+  alt = Settings.rubric_alt_factor!
+  opts.rubric_alt_scale = alt if alt != 1
   opts
 
 FOOTER_MARGIN = 14   -- left/right inset of the location text and progress bar

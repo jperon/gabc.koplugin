@@ -11,6 +11,7 @@ STAFF_RED_KEY = "gabc_staff_lines_red"
 STAFF_COLOR_KEY = "gabc_staff_line_color"
 ORTHO_KEY = "gabc_orthography_1962"
 BAR_BREAK_KEY = "gabc_bar_break_preference"
+RUBRIC_ALT_KEY = "gabc_rubric_alt_scale"
 -- Préférence de coupure aux barres : 0 = coupures historiques, 1 = barème
 -- par importance de barre (défaut), 2 et 3 = préférence renforcée.
 MIN_BAR_BREAK = 0
@@ -86,6 +87,19 @@ bar_break_preference = (opts) ->
   value = math.floor value
   math.max MIN_BAR_BREAK, math.min MAX_BAR_BREAK, value
 
+-- Taille des annotations de rubrique <alt> : option en facteur (1 = corps
+-- des paroles), sinon le réglage en pourcentage. nil = défaut du moteur.
+rubric_alt_scale = (opts) ->
+  explicit = opts and opts.rubric_alt_scale
+  value = nil
+  if explicit != nil
+    value = tonumber explicit
+  else
+    percent = tonumber setting_value RUBRIC_ALT_KEY
+    value = percent / 100 if percent
+  return nil unless value and value > 0
+  math.max 0.5, math.min 2, value
+
 -- Une couleur autre que le noir demande une rastérisation RGB (le rouge doit
 -- survivre au PNG) ; le noir garde le gris 8 bpp, plus léger. Le format entre
 -- dans l'empreinte pour qu'un ancien PNG gris ne soit jamais servi.
@@ -119,7 +133,7 @@ font_identity = (text_font) ->
   table.sort parts
   table.concat parts, ";"
 
-cache_name = (gabc, width, note, text, nabc, mode, split, staff_color, text_font, ortho, bar_break) ->
+cache_name = (gabc, width, note, text, nabc, mode, split, staff_color, text_font, ortho, bar_break, rubric_alt) ->
   digest = (env.get!).sha1 table.concat({
     gabc
     tostring width
@@ -132,6 +146,7 @@ cache_name = (gabc, width, note, text, nabc, mode, split, staff_color, text_font
     font_identity(text_font)
     (if ortho then "ortho1962" else "source")
     tostring bar_break
+    tostring(rubric_alt or "")
     engine_version!
   }, "\0")
   digest .. ".png"
@@ -220,7 +235,8 @@ render_png = (gabc, opts) ->
   color = staff_line_color opts
   ortho = orthography_1962 opts
   bar_break = bar_break_preference opts
-  path = dir .. "/" .. cache_name gabc, width, note, text, nabc, opts.mode, split, color, opts.text_font, ortho, bar_break
+  rubric_alt = rubric_alt_scale opts
+  path = dir .. "/" .. cache_name gabc, width, note, text, nabc, opts.mode, split, color, opts.text_font, ortho, bar_break, rubric_alt
   if split
     cached = read_split_cache path, dir
     return cached if cached
@@ -241,6 +257,7 @@ render_png = (gabc, opts) ->
     text_font: opts.text_font
     orthography_1962: ortho
     bar_break_preference: bar_break
+    rubric_alt_scale: rubric_alt
   unless svg
     return nil, engine.readable_error engrave_error
   svg_w, svg_h = engine.parse_size svg
@@ -286,6 +303,7 @@ M = {
   :render_png
   :NOTE_KEY, :TEXT_KEY, :NABC_KEY, :STAFF_RED_KEY, :STAFF_COLOR_KEY
   :BAR_BREAK_KEY, :MIN_BAR_BREAK, :MAX_BAR_BREAK, :DEFAULT_BAR_BREAK
+  :RUBRIC_ALT_KEY
   :DEFAULT_STAFF_COLOR
 
   available: ->
@@ -304,7 +322,7 @@ M = {
     note, text, nabc = sizes opts
     dir .. "/" .. cache_name(gabc, math.floor(width), note, text, nabc,
       opts.mode, nil, staff_line_color(opts), opts.text_font,
-      orthography_1962(opts), bar_break_preference(opts))
+      orthography_1962(opts), bar_break_preference(opts), rubric_alt_scale(opts))
 }
 
 M

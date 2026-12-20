@@ -6,6 +6,7 @@ local STAFF_RED_KEY = "gabc_staff_lines_red"
 local STAFF_COLOR_KEY = "gabc_staff_line_color"
 local ORTHO_KEY = "gabc_orthography_1962"
 local BAR_BREAK_KEY = "gabc_bar_break_preference"
+local RUBRIC_ALT_KEY = "gabc_rubric_alt_scale"
 local MIN_BAR_BREAK = 0
 local MAX_BAR_BREAK = 3
 local DEFAULT_BAR_BREAK = 1
@@ -98,6 +99,23 @@ bar_break_preference = function(opts)
   value = math.floor(value)
   return math.max(MIN_BAR_BREAK, math.min(MAX_BAR_BREAK, value))
 end
+local rubric_alt_scale
+rubric_alt_scale = function(opts)
+  local explicit = opts and opts.rubric_alt_scale
+  local value = nil
+  if explicit ~= nil then
+    value = tonumber(explicit)
+  else
+    local percent = tonumber(setting_value(RUBRIC_ALT_KEY))
+    if percent then
+      value = percent / 100
+    end
+  end
+  if not (value and value > 0) then
+    return nil
+  end
+  return math.max(0.5, math.min(2, value))
+end
 local is_colored
 is_colored = function(color)
   return color and color ~= "#000" and color ~= "#000000"
@@ -139,7 +157,7 @@ font_identity = function(text_font)
   return table.concat(parts, ";")
 end
 local cache_name
-cache_name = function(gabc, width, note, text, nabc, mode, split, staff_color, text_font, ortho, bar_break)
+cache_name = function(gabc, width, note, text, nabc, mode, split, staff_color, text_font, ortho, bar_break, rubric_alt)
   local digest = (env.get()).sha1(table.concat({
     gabc,
     tostring(width),
@@ -158,6 +176,7 @@ cache_name = function(gabc, width, note, text, nabc, mode, split, staff_color, t
       end
     end)()),
     tostring(bar_break),
+    tostring(rubric_alt or ""),
     engine_version()
   }, "\0"))
   return digest .. ".png"
@@ -272,7 +291,8 @@ render_png = function(gabc, opts)
   local color = staff_line_color(opts)
   local ortho = orthography_1962(opts)
   local bar_break = bar_break_preference(opts)
-  local path = dir .. "/" .. cache_name(gabc, width, note, text, nabc, opts.mode, split, color, opts.text_font, ortho, bar_break)
+  local rubric_alt = rubric_alt_scale(opts)
+  local path = dir .. "/" .. cache_name(gabc, width, note, text, nabc, opts.mode, split, color, opts.text_font, ortho, bar_break, rubric_alt)
   if split then
     local cached = read_split_cache(path, dir)
     if cached then
@@ -299,7 +319,8 @@ render_png = function(gabc, opts)
     staff_line_color = color,
     text_font = opts.text_font,
     orthography_1962 = ortho,
-    bar_break_preference = bar_break
+    bar_break_preference = bar_break,
+    rubric_alt_scale = rubric_alt
   })
   if not (svg) then
     return nil, engine.readable_error(engrave_error)
@@ -384,6 +405,7 @@ local M = {
   MIN_BAR_BREAK = MIN_BAR_BREAK,
   MAX_BAR_BREAK = MAX_BAR_BREAK,
   DEFAULT_BAR_BREAK = DEFAULT_BAR_BREAK,
+  RUBRIC_ALT_KEY = RUBRIC_ALT_KEY,
   DEFAULT_STAFF_COLOR = DEFAULT_STAFF_COLOR,
   available = function()
     local ok, engine = pcall(require, "gabc_engine")
@@ -408,7 +430,7 @@ local M = {
     end
     local dir = opts.cache_dir or default_cache_dir()
     local note, text, nabc = sizes(opts)
-    return dir .. "/" .. cache_name(gabc, math.floor(width), note, text, nabc, opts.mode, nil, staff_line_color(opts), opts.text_font, orthography_1962(opts), bar_break_preference(opts))
+    return dir .. "/" .. cache_name(gabc, math.floor(width), note, text, nabc, opts.mode, nil, staff_line_color(opts), opts.text_font, orthography_1962(opts), bar_break_preference(opts), rubric_alt_scale(opts))
   end
 }
 return M

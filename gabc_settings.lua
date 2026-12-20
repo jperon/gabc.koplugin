@@ -27,6 +27,7 @@ local STAFF_RED_KEY = "gabc_staff_lines_red"
 local STAFF_COLOR_KEY = "gabc_staff_line_color"
 local ORTHO_KEY = "gabc_orthography_1962"
 local BAR_BREAK_KEY = "gabc_bar_break_preference"
+local RUBRIC_ALT_KEY = "gabc_rubric_alt_scale"
 local DROPCAP_LINES_KEY = "gabc_dropcap_lines"
 local DROPCAP_IMAGE_KEY = "gabc_dropcap_image"
 local MAX_DROPCAP_LINES = 12
@@ -41,6 +42,16 @@ local NABC_STEP = 1
 local MIN_BAR_BREAK = 0
 local MAX_BAR_BREAK = 3
 local DEFAULT_BAR_BREAK = 1
+local MIN_RUBRIC_ALT = 50
+local MAX_RUBRIC_ALT = 200
+local DEFAULT_RUBRIC_ALT = 100
+local RUBRIC_ALT_CHOICES = {
+  60,
+  80,
+  100,
+  120,
+  150
+}
 local STEP = 10
 local DEFAULT = 100
 local ROTATION_MODES = {
@@ -55,6 +66,8 @@ bounds = function(key)
     return MIN_NOTE, MAX_NOTE
   elseif key == NABC_KEY then
     return MIN_NABC, MAX_NABC
+  elseif key == RUBRIC_ALT_KEY then
+    return MIN_RUBRIC_ALT, MAX_RUBRIC_ALT
   else
     return MIN_TEXT, MAX_TEXT
   end
@@ -120,6 +133,21 @@ save_bar_break_preference = function(value)
   G_reader_settings:saveSetting(BAR_BREAK_KEY, value)
   G_reader_settings:flush()
   return value
+end
+local get_rubric_alt
+get_rubric_alt = function()
+  return clamp(RUBRIC_ALT_KEY, (G_reader_settings:readSetting(RUBRIC_ALT_KEY)))
+end
+local save_rubric_alt
+save_rubric_alt = function(value)
+  value = clamp(RUBRIC_ALT_KEY, value)
+  G_reader_settings:saveSetting(RUBRIC_ALT_KEY, value)
+  G_reader_settings:flush()
+  return value
+end
+local rubric_alt_factor
+rubric_alt_factor = function()
+  return get_rubric_alt() / 100
 end
 local get_orthography_1962
 get_orthography_1962 = function()
@@ -540,6 +568,10 @@ M = {
   MIN_BAR_BREAK = MIN_BAR_BREAK,
   MAX_BAR_BREAK = MAX_BAR_BREAK,
   DEFAULT_BAR_BREAK = DEFAULT_BAR_BREAK,
+  RUBRIC_ALT_KEY = RUBRIC_ALT_KEY,
+  MIN_RUBRIC_ALT = MIN_RUBRIC_ALT,
+  MAX_RUBRIC_ALT = MAX_RUBRIC_ALT,
+  DEFAULT_RUBRIC_ALT = DEFAULT_RUBRIC_ALT,
   DROPCAP_LINES_KEY = DROPCAP_LINES_KEY,
   DROPCAP_IMAGE_KEY = DROPCAP_IMAGE_KEY,
   MAX_DROPCAP_LINES = MAX_DROPCAP_LINES,
@@ -582,6 +614,9 @@ M = {
   save_orthography_1962 = save_orthography_1962,
   get_bar_break_preference = get_bar_break_preference,
   save_bar_break_preference = save_bar_break_preference,
+  get_rubric_alt = get_rubric_alt,
+  save_rubric_alt = save_rubric_alt,
+  rubric_alt_factor = rubric_alt_factor,
   get_staff_line_color = get_staff_line_color,
   save_staff_line_color = save_staff_line_color,
   staff_line_color = staff_line_color,
@@ -764,6 +799,35 @@ M = {
         end
       }
     }
+    table.insert(items, {
+      text = _("Rubric annotation size"),
+      sub_item_table_func = function()
+        local entries = { }
+        for _index_0 = 1, #RUBRIC_ALT_CHOICES do
+          local n = RUBRIC_ALT_CHOICES[_index_0]
+          entries[#entries + 1] = {
+            text = (function()
+              if n == DEFAULT_RUBRIC_ALT then
+                return _("100 % (lyrics)")
+              else
+                return string.format("%d %%", n)
+              end
+            end)(),
+            radio = true,
+            checked_func = function()
+              return M.get_rubric_alt() == n
+            end,
+            callback = function()
+              M.save_rubric_alt(n)
+              if on_change then
+                return on_change("layout")
+              end
+            end
+          }
+        end
+        return entries
+      end
+    })
     table.insert(items, {
       text = _("Bar break preference"),
       sub_item_table_func = function()
