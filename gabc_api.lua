@@ -11,6 +11,7 @@ local MIN_BAR_BREAK = 0
 local MAX_BAR_BREAK = 3
 local DEFAULT_BAR_BREAK = 1
 local DEFAULT_STAFF_COLOR = "#ff0000"
+local RENDER_VERSION = "render2"
 local engine_version_cache = nil
 local engine_version
 engine_version = function()
@@ -177,6 +178,7 @@ cache_name = function(gabc, width, note, text, nabc, mode, split, staff_color, t
     end)()),
     tostring(bar_break),
     tostring(rubric_alt or ""),
+    RENDER_VERSION,
     engine_version()
   }, "\0"))
   return digest .. ".png"

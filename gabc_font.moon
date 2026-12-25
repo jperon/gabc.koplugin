@@ -256,6 +256,10 @@ new_measure_font = (path, index) ->
       0
   units_per_em = tonumber face.units_per_EM
   units_per_em = 1000 if units_per_em == 0
+  -- Profondeur sous la ligne de base, en fraction de l'em ; 0 si la valeur
+  -- obtenue est négative.
+  descender = -tonumber(face.descender) / units_per_em
+  descender = 0 if descender < 0
   -- Face et facteur d'échelle pour un signe d'office absent de la police
   -- principale : la police de repli d'office, dont les unités sont ramenées à
   -- celles de la police principale. nil quand la police principale dessine
@@ -367,6 +371,7 @@ new_measure_font = (path, index) ->
     table.concat(parts, " "), pen * scale
   {
     unitsPerEm: units_per_em
+    :descender
     :layout
     :outline
     path: path
@@ -384,6 +389,7 @@ synthetic_bold = (base) ->
   glyph_count = (text) -> #codepoints text
   {
     unitsPerEm: base.unitsPerEm
+    descender: base.descender
     synthetic_bold: true
     :stroke
     layout: (text) ->

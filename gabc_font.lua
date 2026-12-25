@@ -265,6 +265,10 @@ new_measure_font = function(path, index)
   if units_per_em == 0 then
     units_per_em = 1000
   end
+  local descender = -tonumber(face.descender) / units_per_em
+  if descender < 0 then
+    descender = 0
+  end
   local office_target
   office_target = function(cp)
     if not (OFFICE_SIGNS[cp]) then
@@ -396,6 +400,7 @@ new_measure_font = function(path, index)
   end
   return {
     unitsPerEm = units_per_em,
+    descender = descender,
     layout = layout,
     outline = outline,
     path = path,
@@ -413,6 +418,7 @@ synthetic_bold = function(base)
   end
   return {
     unitsPerEm = base.unitsPerEm,
+    descender = base.descender,
     synthetic_bold = true,
     stroke = stroke,
     layout = function(text)

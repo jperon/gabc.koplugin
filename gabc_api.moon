@@ -19,6 +19,9 @@ MAX_BAR_BREAK = 3
 DEFAULT_BAR_BREAK = 1
 -- Rouge des rubriques du bréviaire (CSS `red` de son office).
 DEFAULT_STAFF_COLOR = "#ff0000"
+-- Version du rendu côté plugin : à incrémenter quand gabc_font change le
+-- rendu, car engine_version! ne le voit pas.
+RENDER_VERSION = "render2"
 
 -- L'empreinte du moteur change avec son code source ; le sidecar est la même clé
 -- que celle utilisée par le chargeur à empreintes du plugin. Le résultat est
@@ -147,6 +150,7 @@ cache_name = (gabc, width, note, text, nabc, mode, split, staff_color, text_font
     (if ortho then "ortho1962" else "source")
     tostring bar_break
     tostring(rubric_alt or "")
+    RENDER_VERSION
     engine_version!
   }, "\0")
   digest .. ".png"
